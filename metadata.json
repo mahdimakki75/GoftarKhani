@@ -1,0 +1,6 @@
+{
+  "name": "گفتارخوانی",
+  "description": "آرشیو آفلاین و کتابخانهٔ مطالعهٔ پیام‌ها با امکان جست‌وجو، هایلایت، یادداشت و پشتیبان‌گیری محلی",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

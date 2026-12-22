@@ -1,0 +1,90 @@
+{
+  "entities": {
+    "UserBackupMeta": {
+      "title": "User Backup Metadata",
+      "description": "Tracks user's private cloud backup preferences and last sync timestamp.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "autoBackupEnabled": { "type": "boolean" },
+        "lastBackupAt": { "type": "string", "format": "date-time" },
+        "annotationsCount": { "type": "integer" },
+        "messageStatesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "autoBackupEnabled", "lastBackupAt", "annotationsCount", "messageStatesCount", "createdAt", "updatedAt"]
+    },
+    "AnnotationBackup": {
+      "title": "Annotation Backup",
+      "description": "Private synced highlight, underline, or note keyed by stable annotation UUID.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sourceKey": { "type": "string" },
+        "sectionType": { "type": "string", "enum": ["PRE_TITLE", "TITLE", "LEAD", "BODY", "MESSAGE"] },
+        "kind": { "type": "string", "enum": ["HIGHLIGHT", "UNDERLINE", "NOTE"] },
+        "colorKey": { "type": "string", "enum": ["NONE", "YELLOW", "MINT", "BLUE", "PINK", "PURPLE"] },
+        "startOffset": { "type": "integer" },
+        "endOffset": { "type": "integer" },
+        "selectedQuote": { "type": "string" },
+        "prefixContext": { "type": "string" },
+        "suffixContext": { "type": "string" },
+        "noteText": { "type": "string" },
+        "tagsCsv": { "type": "string" },
+        "pinned": { "type": "boolean" },
+        "deleted": { "type": "boolean" },
+        "clientUpdatedAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "sourceKey", "sectionType", "kind", "colorKey",
+        "startOffset", "endOffset", "selectedQuote", "prefixContext", "suffixContext",
+        "tagsCsv", "pinned", "deleted", "clientUpdatedAtMs", "createdAt", "updatedAt"
+      ]
+    },
+    "MessageStateBackup": {
+      "title": "Message State Backup",
+      "description": "Private synced bookmark, read status, and paragraph reading progress per message.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "sourceKey": { "type": "string" },
+        "canonicalUrl": { "type": "string" },
+        "title": { "type": "string" },
+        "dateFormatted": { "type": "string" },
+        "read": { "type": "boolean" },
+        "bookmarked": { "type": "boolean" },
+        "readingParagraphIndex": { "type": "integer" },
+        "readingCharOffset": { "type": "integer" },
+        "readingProgressFraction": { "type": "number" },
+        "clientUpdatedAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "sourceKey", "canonicalUrl", "title", "dateFormatted",
+        "read", "bookmarked", "readingParagraphIndex", "readingCharOffset",
+        "readingProgressFraction", "clientUpdatedAtMs", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "auth": {
+    "providers": ["google.com"]
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserBackupMeta" },
+      "description": "User-private backup metadata document."
+    },
+    "/users/{userId}/annotations/{annotationUuid}": {
+      "schema": { "$ref": "#/entities/AnnotationBackup" },
+      "description": "User-private highlights, underlines, and notes."
+    },
+    "/users/{userId}/messageStates/{stateId}": {
+      "schema": { "$ref": "#/entities/MessageStateBackup" },
+      "description": "User-private bookmarks, read flags, and reading progress."
+    }
+  }
+}

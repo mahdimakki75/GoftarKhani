@@ -1,0 +1,216 @@
+<resources>
+    <string name="app_name">گفتارخوانی</string>
+
+    <!-- Creator Attribution (editable here) -->
+    <string name="creator_line_1">ساخته‌شده توسط واحد گفتارخوانی</string>
+    <string name="creator_line_2">واحد خوانش منویات امامین انقلاب</string>
+    <string name="creator_line_3">مجموعه امام هادی علیه‌السلام زنجان</string>
+
+    <!-- Welcome Screen -->
+    <string name="welcome_enter_button">بسم‌الله بگو و وارد برنامه شو</string>
+    <string name="welcome_logo_desc">نشان مجموعه گفتارخوانی</string>
+    <string name="welcome_subtitle">خوانش منویات امامین انقلاب\nمجموعه امام هادی علیه‌السلام زنجان</string>
+
+    <!-- Navigation -->
+    <string name="nav_library">کتابخانه</string>
+    <string name="nav_search">جست‌وجو</string>
+    <string name="nav_notes">یادداشت و نشان</string>
+    <string name="nav_bookmarks">نشان‌ها</string>
+    <string name="nav_assistant">هوش مصنوعی</string>
+    <string name="nav_settings">تنظیمات</string>
+    <string name="action_back">بازگشت</string>
+    <string name="action_retry">تلاش دوباره</string>
+    <string name="action_refresh">به‌روزرسانی</string>
+    <string name="action_cancel">انصراف</string>
+    <string name="action_save">ذخیره</string>
+    <string name="action_close">بستن</string>
+    <string name="action_delete">حذف</string>
+    <string name="action_undo">بازگردانی</string>
+    <string name="action_edit">ویرایش</string>
+    <string name="action_confirm">تأیید</string>
+
+    <!-- Sync & Status -->
+    <string name="status_offline_reading">مطالعهٔ آفلاین</string>
+    <string name="status_first_run_offline">برای دریافت اولین مجموعهٔ پیام‌ها به اینترنت وصل شوید.</string>
+    <string name="status_checking_list">در حال بررسی فهرست پیام‌ها…</string>
+    <string name="status_up_to_date">آرشیو به‌روز است</string>
+    <string name="status_download_progress">متن %1$s از %2$s پیام ذخیره شد</string>
+    <string name="status_ready_count">%1$s آماده</string>
+    <string name="status_pending_count">%1$s در انتظار</string>
+    <string name="status_failed_count">%1$s خطا</string>
+    <string name="status_last_check">آخرین بررسی موفق: %1$s</string>
+    <string name="status_never_checked">هنوز بررسی موفقی انجام نشده است</string>
+    <string name="status_retry_failed">تلاش دوباره برای موارد ناموفق</string>
+    <string name="status_recheck_texts">بررسی دوبارهٔ متن‌ها</string>
+    <string name="status_saved">ذخیره شد</string>
+    <string name="status_pending">در صف دریافت</string>
+    <string name="status_fetching">در حال دریافت…</string>
+    <string name="status_failed">خطا در دریافت</string>
+    <string name="status_needs_review">نیازمند بررسی</string>
+
+    <!-- Library -->
+    <string name="continue_reading">ادامهٔ مطالعه</string>
+    <string name="library_empty_title">هنوز پیامی ذخیره نشده است</string>
+    <string name="library_empty_desc">به محض برقراری اتصال مستقیم با سایت منبع، فهرست و متن کامل پیام‌ها روی دستگاه ذخیره خواهد شد.</string>
+    <string name="library_checklist_title">فهرست کامل پیام‌ها</string>
+    <string name="library_checklist_progress">%1$s از %2$s خوانده‌شده</string>
+    <string name="season_spring">بهار</string>
+    <string name="season_summer">تابستان</string>
+    <string name="season_autumn">پاییز</string>
+    <string name="season_winter">زمستان</string>
+    <string name="folder_date_needs_review">نیازمند بررسی تاریخ</string>
+    <string name="count_messages">%1$s پیام</string>
+    <string name="count_unread">%1$s خوانده‌نشده</string>
+    <string name="all_read">همه خوانده شده‌اند</string>
+
+    <!-- Season Messages -->
+    <string name="filter_all">همه</string>
+    <string name="filter_unread">خوانده‌نشده</string>
+    <string name="filter_bookmarked">نشان‌شده</string>
+    <string name="season_empty_filtered">موردی با این فیلتر یافت نشد.</string>
+    <string name="action_show_lead">نمایش مقدمه</string>
+    <string name="action_hide_lead">بستن مقدمه</string>
+
+    <!-- Reader -->
+    <string name="reader_bookmark_add">افزودن به نشان‌ها</string>
+    <string name="reader_bookmark_remove">حذف از نشان‌ها</string>
+    <string name="reader_typography">تنظیم متن</string>
+    <string name="reader_notes_panel">حاشیه‌ها و یادداشت‌ها</string>
+    <string name="reader_focus_hint">برای نمایش نوارها روی فضای خالی بزنید</string>
+    <string name="reader_view_source">مشاهده در منبع</string>
+    <string name="reader_prev_message">پیام قبل</string>
+    <string name="reader_next_message">پیام بعد</string>
+    <string name="reader_not_downloaded_title">متن کامل هنوز دریافت نشده است</string>
+    <string name="reader_not_downloaded_desc">این پیام در صف دریافت قرار گرفته و با وصل شدن اینترنت ذخیره می‌شود.</string>
+    <string name="reader_prioritize_download">دریافت فوری این پیام</string>
+    <string name="reader_copied">متن رونوشت شد</string>
+    <string name="reader_copied_with_source">متن همراه با منبع رونوشت شد</string>
+    <string name="reader_add_message_note">یادداشت برای این پیام</string>
+    <string name="reader_select_range_hint">برای هایلایت یا یادداشت روی عبارت، روی متن لمس طولانی کنید یا از دکمهٔ انتخاب بند استفاده کنید.</string>
+    <string name="reader_mark_read">علامت خوانده‌شده</string>
+    <string name="reader_mark_unread">علامت خوانده‌نشده</string>
+    <string name="reader_edit_title">ویرایش عنوان پیام</string>
+    <string name="reader_edit_title_hint">عنوان اصلاح‌شده را بنویسید…</string>
+    <string name="reader_restore_original_title">بازگردانی عنوان اصلی</string>
+    <string name="reader_stylus_mode">حالت قلم هایلایت</string>
+    <string name="reader_stylus_hint">حرکت افقی روی متن: هایلایت • حرکت عمودی با انگشت: اسکرول</string>
+    <string name="reader_undo_annotation">بازگردانی آخرین تغییر</string>
+    <string name="sel_expand_sentence">کل جمله</string>
+    <string name="sel_expand_paragraph">کل بند</string>
+    <string name="reader_send_highlights">ارسال هایلایت‌ها</string>
+    <string name="reader_send_highlights_loading">در حال تنظیم متن زیبا از تمام هایلایت‌ها…</string>
+    <string name="reader_send_highlights_title">متن آمادهٔ ارسال</string>
+    <string name="reader_copy_again">کپی دوباره</string>
+    <string name="message_number_label">پیام %1$s</string>
+
+    <!-- Selection Toolbar -->
+    <string name="sel_highlight">هایلایت</string>
+    <string name="sel_underline">زیرخط</string>
+    <string name="sel_note">یادداشت</string>
+    <string name="sel_copy">رونوشت</string>
+    <string name="sel_copy_source">رونوشت با منبع</string>
+    <string name="sel_share">اشتراک‌گذاری</string>
+    <string name="sel_remove_color">پاک کردن رنگ</string>
+
+    <!-- Highlight Colors -->
+    <string name="color_yellow">زرد</string>
+    <string name="color_mint">نعنایی</string>
+    <string name="color_blue">آبی</string>
+    <string name="color_pink">صورتی</string>
+    <string name="color_purple">بنفش</string>
+    <string name="color_all">همهٔ رنگ‌ها</string>
+
+    <!-- Notes -->
+    <string name="notes_title">یادداشت‌ها، هایلایت‌ها و نشان‌ها</string>
+    <string name="notes_search_hint">جست‌وجو در یادداشت‌ها، نقل‌قول‌ها و نشان‌ها…</string>
+    <string name="notes_empty_title">هنوز موردی در این بخش ندارید</string>
+    <string name="notes_empty_desc">هنگام مطالعهٔ پیام‌ها می‌توانید عبارت‌ها را علامت بزنید، یادداشت بنویسید یا پیام را نشان‌دار کنید.</string>
+    <string name="note_editor_title">یادداشت</string>
+    <string name="note_editor_placeholder">یادداشت خود را اینجا بنویسید…</string>
+    <string name="note_tags_placeholder">برچسب‌ها (با ویرگول جدا کنید)</string>
+    <string name="note_pin">سنجاق کردن</string>
+    <string name="note_unpin">برداشتن سنجاق</string>
+    <string name="note_deleted">حاشیه حذف شد</string>
+    <string name="note_autosaved">ذخیرهٔ خودکار انجام شد</string>
+    <string name="note_needs_review_badge">نیازمند بازبینی</string>
+    <string name="note_reattach_manual">اتصال دستی</string>
+    <string name="note_message_level">یادداشت کل پیام</string>
+    <string name="note_bold_helper">پررنگ</string>
+    <string name="note_bullet_helper">فهرست</string>
+
+    <!-- Bookmarks -->
+    <string name="bookmarks_title">نشان‌ها</string>
+    <string name="bookmarks_empty_title">هنوز پیامی نشان نشده است</string>
+    <string name="bookmarks_empty_desc">برای دسترسی سریع به پیام‌های مهم، آیکون نشانک را در صفحهٔ مطالعه لمس کنید.</string>
+
+    <!-- Search -->
+    <string name="search_title">جست‌وجوی آفلاین</string>
+    <string name="search_hint">جست‌وجو در عنوان، توضیحات، متن و یادداشت‌ها…</string>
+    <string name="search_empty_prompt">واژه یا عبارت مورد نظر را وارد کنید</string>
+    <string name="search_no_results">نتیجه‌ای برای «%1$s» یافت نشد.</string>
+    <string name="search_in_note">یافت‌شده در یادداشت</string>
+    <string name="search_in_title">یافت‌شده در عنوان</string>
+    <string name="search_in_lead">یافت‌شده در توضیحات</string>
+    <string name="search_in_body">یافت‌شده در متن</string>
+
+    <!-- AI Assistant -->
+    <string name="ai_title">پرسش هوشمند از پیام‌ها</string>
+    <string name="ai_subtitle">پاسخ‌گویی با Gemini فقط بر اساس متن پیام‌های ذخیره‌شده روی دستگاه</string>
+    <string name="ai_prompt_hint">پرسش خود را دربارهٔ پیام‌ها و بیانات بنویسید…</string>
+    <string name="ai_ask_button">پرسش از پیام‌ها</string>
+    <string name="ai_model_label">انتخاب مدل</string>
+    <string name="ai_accuracy_label">میزان دقت و تحلیل</string>
+    <string name="ai_sources_label">منابع استنادی</string>
+    <string name="ai_empty_archive">ابتدا متن کامل حداقل یک پیام را دریافت کنید تا بتوان به آن استناد کرد.</string>
+    <string name="ai_add_to_archive">افزودن به آرشیو</string>
+    <string name="ai_added_to_archive">در آرشیو ذخیره شد</string>
+    <string name="ai_remove_from_archive">حذف از آرشیو</string>
+    <string name="ai_archive_title">آرشیو پرسش‌ها</string>
+    <string name="ai_archive_empty">هنوز پرسشی در آرشیو ذخیره نشده است.</string>
+    <string name="ai_unlock_title">باز کردن مدل‌های پیشرفته</string>
+    <string name="ai_unlock_desc">برای استفاده از مدل‌های دیگر و سطوح دقت بالاتر، رمز ۴ رقمی را وارد کنید.</string>
+    <string name="ai_unlock_hint">رمز ۴ رقمی</string>
+    <string name="ai_unlock_error">رمز واردشده نادرست است.</string>
+    <string name="ai_unlock_success">مدل‌ها و سطوح دقت پیشرفته باز شد.</string>
+    <string name="ai_lock_again">قفل دوباره</string>
+
+    <!-- Settings -->
+    <string name="settings_title">تنظیمات</string>
+    <string name="settings_appearance">ظاهر و خواندن</string>
+    <string name="settings_theme_mode">پوسته</string>
+    <string name="theme_system">پیروی از سیستم</string>
+    <string name="theme_light">روز</string>
+    <string name="theme_dark">شب</string>
+    <string name="theme_paper">کاغذی</string>
+    <string name="settings_font_size">اندازهٔ قلم متن پیام</string>
+    <string name="settings_ui_font_scale">اندازهٔ متن‌های برنامه</string>
+    <string name="settings_ui_font_scale_hint">فقط منوها، فهرست‌ها، دکمه‌ها و کارت‌ها تغییر می‌کنند و اندازهٔ متن پیام جداگانه تنظیم می‌شود.</string>
+    <string name="settings_ui_font_reset">بازگردانی به ۱۰۰٪</string>
+    <string name="settings_line_height">فاصلهٔ سطرها</string>
+    <string name="settings_margin">حاشیهٔ صفحه</string>
+    <string name="settings_reduce_transparency">کاهش شفافیت شیشه</string>
+    <string name="settings_reduce_motion">کاهش حرکت و انیمیشن</string>
+    <string name="settings_cloud_section">حساب گوگل و پشتیبان ابری خودکار</string>
+    <string name="settings_cloud_desc">با اتصال اختیاری حساب گوگل (جیمیل)، هایلایت‌ها، زیرخط‌ها، یادداشت‌ها، نشان‌ها و پیشرفت مطالعه به‌صورت خصوصی و خودکار در فضای ابری اختصاصی حساب شما ذخیره می‌شوند. برای ورود به جیمیل و استفاده از هوش مصنوعی لازم است فیلترشکن مناسب برای سرویس‌های گوگل فعال باشد.</string>
+    <string name="settings_cloud_sign_in">اتصال به حساب گوگل (جیمیل)</string>
+    <string name="settings_cloud_sign_out">خروج از حساب گوگل</string>
+    <string name="settings_cloud_auto_toggle">پشتیبان‌گیری خودکار در پس‌زمینه</string>
+    <string name="settings_cloud_backup_now">پشتیبان‌گیری اکنون</string>
+    <string name="settings_cloud_restore_now">بازیابی از حساب گوگل</string>
+    <string name="settings_sync_section">همگام‌سازی و شبکه</string>
+    <string name="settings_sync_now">بررسی تازهٔ آرشیو</string>
+    <string name="settings_sync_direct_note">تمام درخواست‌های آرشیو به‌صورت مستقیم و با HTTPS از اینترنت خود دستگاه به rahbar.ir ارسال می‌شوند؛ هیچ سرور واسط یا تحلیل‌گری در کار نیست.</string>
+    <string name="settings_sync_logs">گزارش فنی و تعارض‌های محلی</string>
+    <string name="settings_backup_section">پشتیبان‌گیری محلی</string>
+    <string name="settings_backup_warning">پشتیبان محلی به‌صورت فایل JSON و Markdown روی دستگاه ذخیره می‌شود. حتی با داشتن حساب گوگل، پیشنهاد می‌شود گاهی خروجی محلی نیز بگیرید.</string>
+    <string name="settings_export_json">خروجی پشتیبان (JSON)</string>
+    <string name="settings_import_json">بازیابی از پشتیبان (JSON)</string>
+    <string name="settings_export_md">خروجی خوانای یادداشت‌ها (Markdown)</string>
+    <string name="settings_about_section">دربارهٔ برنامه</string>
+    <string name="settings_source_label">منبع محتوا</string>
+    <string name="settings_source_url">https://rahbar.ir/messages</string>
+    <string name="settings_eitaa_label">کانال گفتارخوانی در ایتا</string>
+    <string name="settings_eitaa_url">https://eitaa.com/goftarkhani</string>
+    <string name="settings_version">نسخهٔ %1$s</string>
+    <string name="settings_creator_label">سازنده</string>
+</resources>

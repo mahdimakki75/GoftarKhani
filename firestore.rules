@@ -1,0 +1,213 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Deny all access by default.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9._-]+$');
+    }
+
+    function isValidUserMeta(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'autoBackupEnabled', 'lastBackupAt',
+          'annotationsCount', 'messageStatesCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'autoBackupEnabled', 'lastBackupAt',
+          'annotationsCount', 'messageStatesCount', 'aiArchiveCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.autoBackupEnabled is bool
+        && data.lastBackupAt is timestamp && data.lastBackupAt <= request.time
+        && data.annotationsCount is int && data.annotationsCount >= 0 && data.annotationsCount <= 100000
+        && data.messageStatesCount is int && data.messageStatesCount >= 0 && data.messageStatesCount <= 100000
+        && (!('aiArchiveCount' in data) || (data.aiArchiveCount is int && data.aiArchiveCount >= 0 && data.aiArchiveCount <= 100000))
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAnnotation(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'sourceKey', 'sectionType', 'kind', 'colorKey',
+          'startOffset', 'endOffset', 'selectedQuote', 'prefixContext', 'suffixContext',
+          'tagsCsv', 'pinned', 'deleted', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'sourceKey', 'sectionType', 'kind', 'colorKey',
+          'startOffset', 'endOffset', 'selectedQuote', 'prefixContext', 'suffixContext',
+          'noteText', 'tagsCsv', 'pinned', 'deleted', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.sourceKey is string && data.sourceKey.size() >= 1 && data.sourceKey.size() <= 200
+        && data.sectionType in ['PRE_TITLE', 'TITLE', 'LEAD', 'BODY', 'MESSAGE']
+        && data.kind in ['HIGHLIGHT', 'UNDERLINE', 'NOTE']
+        && data.colorKey in ['NONE', 'YELLOW', 'MINT', 'BLUE', 'PINK', 'PURPLE']
+        && data.startOffset is int && data.startOffset >= 0 && data.startOffset <= 2000000
+        && data.endOffset is int && data.endOffset >= data.startOffset && data.endOffset <= 2000000
+        && data.selectedQuote is string && data.selectedQuote.size() <= 10000
+        && data.prefixContext is string && data.prefixContext.size() <= 500
+        && data.suffixContext is string && data.suffixContext.size() <= 500
+        && (!('noteText' in data) || (data.noteText is string && data.noteText.size() <= 20000))
+        && data.tagsCsv is string && data.tagsCsv.size() <= 500
+        && data.pinned is bool
+        && data.deleted is bool
+        && data.clientUpdatedAtMs is int && data.clientUpdatedAtMs >= 0
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMessageState(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'sourceKey', 'canonicalUrl', 'title', 'dateFormatted',
+          'read', 'bookmarked', 'readingParagraphIndex', 'readingCharOffset',
+          'readingProgressFraction', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'sourceKey', 'canonicalUrl', 'title', 'customTitle', 'dateFormatted',
+          'read', 'bookmarked', 'readingParagraphIndex', 'readingCharOffset',
+          'readingProgressFraction', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.sourceKey is string && data.sourceKey.size() >= 1 && data.sourceKey.size() <= 200
+        && data.canonicalUrl is string && data.canonicalUrl.size() >= 1 && data.canonicalUrl.size() <= 400
+        && data.title is string && data.title.size() <= 400
+        && (!('customTitle' in data) || (data.customTitle is string && data.customTitle.size() <= 400))
+        && data.dateFormatted is string && data.dateFormatted.size() <= 64
+        && data.read is bool
+        && data.bookmarked is bool
+        && data.readingParagraphIndex is int && data.readingParagraphIndex >= 0 && data.readingParagraphIndex <= 50000
+        && data.readingCharOffset is int && data.readingCharOffset >= 0 && data.readingCharOffset <= 2000000
+        && data.readingProgressFraction is number
+          && data.readingProgressFraction >= 0.0
+          && data.readingProgressFraction <= 1.0
+        && data.clientUpdatedAtMs is int && data.clientUpdatedAtMs >= 0
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAiArchive(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'question', 'answerText', 'modelLabel', 'sourcesJson',
+          'deleted', 'itemCreatedAtMs', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'question', 'answerText', 'modelLabel', 'sourcesJson',
+          'deleted', 'itemCreatedAtMs', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.question is string && data.question.size() <= 4000
+        && data.answerText is string && data.answerText.size() <= 40000
+        && data.modelLabel is string && data.modelLabel.size() <= 200
+        && data.sourcesJson is string && data.sourcesJson.size() <= 20000
+        && data.deleted is bool
+        && data.itemCreatedAtMs is int && data.itemCreatedAtMs >= 0
+        && data.clientUpdatedAtMs is int && data.clientUpdatedAtMs >= 0
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPreferences(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'themeMode', 'fontSizeSp', 'uiFontScale', 'lineHeightMultiplier',
+          'horizontalMarginDp', 'reduceTransparency', 'reduceMotion',
+          'ttsSpeedRate', 'ttsTonePreset', 'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'themeMode', 'fontSizeSp', 'uiFontScale', 'lineHeightMultiplier',
+          'horizontalMarginDp', 'reduceTransparency', 'reduceMotion',
+          'ttsSpeedRate', 'ttsTonePreset', 'aiModelId', 'aiThinkingLevel',
+          'clientUpdatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.themeMode in ['SYSTEM', 'LIGHT', 'DARK', 'PAPER']
+        && data.fontSizeSp is number && data.fontSizeSp >= 13.0 && data.fontSizeSp <= 28.0
+        && data.uiFontScale is number && data.uiFontScale >= 0.85 && data.uiFontScale <= 1.35
+        && data.lineHeightMultiplier is number && data.lineHeightMultiplier >= 1.35 && data.lineHeightMultiplier <= 2.3
+        && data.horizontalMarginDp is int && data.horizontalMarginDp >= 12 && data.horizontalMarginDp <= 40
+        && data.reduceTransparency is bool
+        && data.reduceMotion is bool
+        && data.ttsSpeedRate is number && data.ttsSpeedRate >= 0.75 && data.ttsSpeedRate <= 2.0
+        && data.ttsTonePreset is string && data.ttsTonePreset.size() <= 64
+        && (!('aiModelId' in data) || (data.aiModelId is string && data.aiModelId.size() <= 100))
+        && (!('aiThinkingLevel' in data) || (data.aiThinkingLevel is string && data.aiThinkingLevel.size() <= 40))
+        && data.clientUpdatedAtMs is int && data.clientUpdatedAtMs >= 0
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidId(userId)
+        && isValidUserMeta(request.resource.data, userId);
+      allow update: if isOwner(userId) && isValidId(userId)
+        && isValidUserMeta(request.resource.data, userId)
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /annotations/{annotationUuid} {
+        allow get: if isOwner(userId) && isValidId(annotationUuid);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(annotationUuid)
+          && isValidAnnotation(request.resource.data, userId);
+        allow update: if isOwner(userId) && isValidId(annotationUuid)
+          && isValidAnnotation(request.resource.data, userId)
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.sourceKey == resource.data.sourceKey
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId) && isValidId(annotationUuid);
+      }
+
+      match /messageStates/{stateId} {
+        allow get: if isOwner(userId) && isValidId(stateId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(stateId)
+          && isValidMessageState(request.resource.data, userId);
+        allow update: if isOwner(userId) && isValidId(stateId)
+          && isValidMessageState(request.resource.data, userId)
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.sourceKey == resource.data.sourceKey
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId) && isValidId(stateId);
+      }
+
+      match /aiArchive/{qaId} {
+        allow get: if isOwner(userId) && isValidId(qaId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(qaId)
+          && isValidAiArchive(request.resource.data, userId);
+        allow update: if isOwner(userId) && isValidId(qaId)
+          && isValidAiArchive(request.resource.data, userId)
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId) && isValidId(qaId);
+      }
+
+      match /preferences/{prefId} {
+        allow get: if isOwner(userId) && isValidId(prefId);
+        allow list: if false;
+        allow create: if isOwner(userId) && isValidId(prefId)
+          && isValidPreferences(request.resource.data, userId);
+        allow update: if isOwner(userId) && isValidId(prefId)
+          && isValidPreferences(request.resource.data, userId)
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.createdAt == resource.data.createdAt;
+        allow delete: if isOwner(userId) && isValidId(prefId);
+      }
+    }
+  }
+}

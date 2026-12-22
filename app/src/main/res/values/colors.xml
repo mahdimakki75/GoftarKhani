@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="jade_primary">#FF12564B</color>
+    <color name="ivory_bg">#FFF7F6F1</color>
+    <color name="ink_text">#FF192923</color>
+    <color name="gold_accent">#FFAD874A</color>
+    <color name="logo_bg">#FFF8F1DF</color>
+    <color name="night_bg">#FF0B1512</color>
+</resources>
