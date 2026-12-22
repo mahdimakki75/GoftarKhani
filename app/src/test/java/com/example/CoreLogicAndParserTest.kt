@@ -1,15 +1,21 @@
 package com.example
 
 import com.example.core.AnnotationAnchorEngine
+import com.example.core.EdgeGecTokenV2
+import com.example.core.EdgeVoiceOption
 import com.example.core.JalaliCalendar
 import com.example.core.PersianDigits
 import com.example.core.PersianSeason
 import com.example.core.PersianTextNormalizer
 import com.example.core.SafeUrlValidator
+import com.example.core.TtsEngineMode
 import com.example.core.TtsTonePreset
+import com.example.core.buildEdgeSsml
+import com.example.core.escapeXmlForSsml
 import com.example.core.floatSamplesToPcm16
 import com.example.core.formatTtsError
 import com.example.core.isSafeArchiveEntryPath
+import com.example.core.parseEdgeAudioBinaryFrame
 import com.example.core.parsePcmSampleRate
 import com.example.core.scorePersianVoicePreference
 import com.example.core.splitTextIntoTtsChunks
@@ -450,5 +456,69 @@ class CoreLogicAndParserTest {
         assertEquals(32767, readShortLE(2))
         assertEquals(-32767, readShortLE(4))
         assertEquals(32767, readShortLE(6))
+    }
+
+    @Test
+    fun `edge gec token v2 matches upstream vector and binary framing parses cleanly`() {
+        val token = EdgeGecTokenV2.generate(1700000000.0)
+        assertEquals(
+            "2CD23A2CA0B2595A-F3C846C370E05F9CC83ACC5F995C5F5D87A4D0F14CE8936A0F902E64099E38A2",
+            token
+        )
+
+        // Binary audio frame: 2-byte big-endian header length + header + mp3 payload
+        val header = "X-RequestId:abc\r\nContent-Type:audio/mpeg\r\nPath:audio\r\n".toByteArray(Charsets.UTF_8)
+        val payload = byteArrayOf(0x49, 0x44, 0x33, 0x04, 0x00, 0x01)
+        val frame = ByteArray(2 + header.size + payload.size).apply {
+            this[0] = ((header.size ushr 8) and 0xFF).toByte()
+            this[1] = (header.size and 0xFF).toByte()
+            System.arraycopy(header, 0, this, 2, header.size)
+            System.arraycopy(payload, 0, this, 2 + header.size, payload.size)
+        }
+        val parsedAudio = parseEdgeAudioBinaryFrame(frame)
+        assertNotNull(parsedAudio)
+        assertEquals(payload.toList(), parsedAudio!!.toList())
+
+        // Non-audio metadata frame and truncated frame rejected
+        val nonAudioHeader = "X-RequestId:abc\r\nPath:audio.metadata\r\n".toByteArray(Charsets.UTF_8)
+        val nonAudioFrame = ByteArray(2 + nonAudioHeader.size + 4).apply {
+            this[0] = ((nonAudioHeader.size ushr 8) and 0xFF).toByte()
+            this[1] = (nonAudioHeader.size and 0xFF).toByte()
+            System.arraycopy(nonAudioHeader, 0, this, 2, nonAudioHeader.size)
+        }
+        assertNull(parseEdgeAudioBinaryFrame(nonAudioFrame))
+        assertNull(parseEdgeAudioBinaryFrame(byteArrayOf(0, 10, 1, 2)))
+
+        // SSML escapes XML special chars and embeds selected Edge voice
+        assertEquals("A &amp; B &lt;C&gt; &quot;D&quot; &apos;E&apos;", escapeXmlForSsml("A & B <C> \"D\" 'E'"))
+        val ssml = buildEdgeSsml("سلام & درود <آزمایشی>", EdgeVoiceOption.DILARA, ratePercent = 10)
+        assertTrue(ssml.contains("fa-IR-DilaraNeural"))
+        assertTrue(ssml.contains("rate='+10%'"))
+        assertTrue(ssml.contains("&amp;"))
+        assertTrue(ssml.contains("&lt;آزمایشی&gt;"))
+
+        // TtsEngineMode keeps exactly 3 engines and migrates legacy keys safely
+        assertEquals(
+            listOf(TtsEngineMode.PIPER_OFFLINE, TtsEngineMode.EDGE_ONLINE, TtsEngineMode.GEMINI_ONLINE),
+            TtsEngineMode.entries
+        )
+        assertEquals(TtsEngineMode.EDGE_ONLINE, TtsEngineMode.fromKey("EDGE_ONLINE"))
+        assertEquals(TtsEngineMode.GEMINI_ONLINE, TtsEngineMode.fromKey("GEMINI_ONLINE"))
+        assertEquals(TtsEngineMode.PIPER_OFFLINE, TtsEngineMode.fromKey("PIPER_OFFLINE"))
+        assertEquals(TtsEngineMode.PIPER_OFFLINE, TtsEngineMode.fromKey("AUTO"))
+        assertEquals(TtsEngineMode.PIPER_OFFLINE, TtsEngineMode.fromKey("DEVICE_TTS"))
+        assertEquals(TtsEngineMode.PIPER_OFFLINE, TtsEngineMode.fromKey(null))
+
+        // Edge voice lookup
+        assertEquals(EdgeVoiceOption.FARID, EdgeVoiceOption.fromName(null))
+        assertEquals(EdgeVoiceOption.DILARA, EdgeVoiceOption.fromName("fa-IR-DilaraNeural"))
+
+        // Edge error message is clean Persian and does not demand VPN
+        val edgeErr = formatTtsError(
+            IllegalStateException("<html>Error 403</html>"),
+            isEdgeEngine = true
+        )
+        assertFalse(edgeErr.contains("<html", ignoreCase = true))
+        assertFalse(edgeErr.contains("فیلترشکن"))
     }
 }

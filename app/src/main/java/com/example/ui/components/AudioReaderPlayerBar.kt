@@ -36,13 +36,11 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.outlined.RecordVoiceOver
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -52,7 +50,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,11 +62,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.EdgeVoiceOption
 import com.example.core.GeminiVoiceOption
+import com.example.core.OfflinePackStatus
 import com.example.core.PersianDigits
 import com.example.core.TtsEngineMode
 import com.example.core.TtsPlayerStatus
-import com.example.core.TtsTonePreset
 import com.example.core.TtsUiState
 import com.example.ui.theme.LocalGlassTokens
 import java.util.Locale
@@ -86,11 +84,9 @@ fun AudioReaderPlayerBar(
     onNextSentence: () -> Unit,
     onSeekToSentence: (Int) -> Unit,
     onSpeedChanged: (Float) -> Unit,
-    onToneChanged: (TtsTonePreset) -> Unit,
     onEngineModeSelected: (TtsEngineMode) -> Unit,
+    onEdgeVoiceSelected: (EdgeVoiceOption) -> Unit,
     onGeminiVoiceSelected: (GeminiVoiceOption) -> Unit,
-    onVoiceSelected: (String) -> Unit,
-    onOpenDeviceTtsSettings: () -> Unit,
     onDownloadOfflinePack: () -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -106,20 +102,19 @@ fun AudioReaderPlayerBar(
     val pack = state.offlinePackState
     val speedLabel = rememberSpeedLabel(state.speedRate)
     val badgeLabel = when {
-        state.activeEngine == TtsEngineMode.PIPER_OFFLINE && pack.status == com.example.core.OfflinePackStatus.READY ->
-            "رایگان و آفلاین"
+        state.activeEngine == TtsEngineMode.PIPER_OFFLINE && pack.status == OfflinePackStatus.READY ->
+            "آفلاین رایگان"
         state.activeEngine == TtsEngineMode.PIPER_OFFLINE &&
-            (pack.status == com.example.core.OfflinePackStatus.DOWNLOADING || pack.status == com.example.core.OfflinePackStatus.EXTRACTING) ->
+            (pack.status == OfflinePackStatus.DOWNLOADING || pack.status == OfflinePackStatus.EXTRACTING) ->
             "در حال نصب ${PersianDigits.toPersian(pack.progressPercent)}٪"
         state.activeEngine == TtsEngineMode.PIPER_OFFLINE -> "نیازمند دریافت یک‌باره"
+        state.activeEngine == TtsEngineMode.EDGE_ONLINE && state.isCachedChunk -> "آفلاین ذخیره‌شده"
+        state.activeEngine == TtsEngineMode.EDGE_ONLINE -> "آنلاین رایگان"
         state.activeEngine == TtsEngineMode.GEMINI_ONLINE && state.isCachedChunk -> "آفلاین ذخیره‌شده"
-        state.activeEngine == TtsEngineMode.GEMINI_ONLINE -> "گویندهٔ آنلاین"
-        state.isOfflineActive -> "آفلاین"
-        else -> "آنلاین دستگاه"
+        else -> "گویندهٔ جمنای"
     }
-    val badgeIsOffline = (state.activeEngine == TtsEngineMode.PIPER_OFFLINE && pack.status == com.example.core.OfflinePackStatus.READY) ||
-        state.isOfflineActive ||
-        (state.activeEngine == TtsEngineMode.GEMINI_ONLINE && state.isCachedChunk)
+    val badgeIsOffline = (state.activeEngine == TtsEngineMode.PIPER_OFFLINE && pack.status == OfflinePackStatus.READY) ||
+        state.isCachedChunk
 
     GlassSurface(
         modifier = modifier
@@ -130,7 +125,6 @@ fun AudioReaderPlayerBar(
         shadowElevation = 18.dp
     ) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-            // Top bar: icon/waveform + engine badge + expand/close
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -246,8 +240,8 @@ fun AudioReaderPlayerBar(
                         .fillMaxWidth()
                         .padding(top = 6.dp)
                 ) {
-                    if (pack.status == com.example.core.OfflinePackStatus.DOWNLOADING ||
-                        pack.status == com.example.core.OfflinePackStatus.EXTRACTING
+                    if (pack.status == OfflinePackStatus.DOWNLOADING ||
+                        pack.status == OfflinePackStatus.EXTRACTING
                     ) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -259,7 +253,7 @@ fun AudioReaderPlayerBar(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = pack.statusMessageFa ?: "در حال دریافت بستهٔ صوتی رایگان فارسی…",
+                                    text = pack.statusMessageFa ?: "در حال دریافت بستهٔ صوتی آفلاین رایگان…",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -501,84 +495,100 @@ fun AudioReaderPlayerBar(
                     }
                 }
 
-                if (state.engineMode == TtsEngineMode.PIPER_OFFLINE || state.activeEngine == TtsEngineMode.PIPER_OFFLINE) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                when (state.engineMode) {
+                    TtsEngineMode.PIPER_OFFLINE -> {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = pack.voiceLabelFa,
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = pack.statusMessageFa
-                                    ?: "یک بار دریافت می‌شود و برای همیشه رایگان، نامحدود و کاملاً آفلاین روی گوشی می‌ماند.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (pack.status == com.example.core.OfflinePackStatus.NOT_DOWNLOADED ||
-                                pack.status == com.example.core.OfflinePackStatus.ERROR
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Button(
-                                    onClick = onDownloadOfflinePack,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.fillMaxWidth().testTag("audio_download_offline_pack")
-                                ) {
-                                    Text("دریافت بستهٔ صوتی رایگان (حدود ۶۴ مگابایت)")
-                                }
-                            } else if (pack.status == com.example.core.OfflinePackStatus.DOWNLOADING ||
-                                pack.status == com.example.core.OfflinePackStatus.EXTRACTING
-                            ) {
-                                LinearProgressIndicator(
-                                    progress = { (pack.progressPercent / 100f).coerceIn(0f, 1f) },
-                                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp))
+                                Text(
+                                    text = pack.voiceLabelFa,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.primary
                                 )
+                                Text(
+                                    text = pack.statusMessageFa
+                                        ?: "یک‌بار دریافت می‌شود و برای همیشه رایگان، نامحدود و کاملاً آفلاین روی گوشی می‌ماند.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (pack.status == OfflinePackStatus.NOT_DOWNLOADED ||
+                                    pack.status == OfflinePackStatus.ERROR
+                                ) {
+                                    Button(
+                                        onClick = onDownloadOfflinePack,
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.fillMaxWidth().testTag("audio_download_offline_pack")
+                                    ) {
+                                        Text("دریافت بستهٔ صوتی آفلاین رایگان (حدود ۶۴ مگابایت)")
+                                    }
+                                } else if (pack.status == OfflinePackStatus.DOWNLOADING ||
+                                    pack.status == OfflinePackStatus.EXTRACTING
+                                ) {
+                                    LinearProgressIndicator(
+                                        progress = { (pack.progressPercent / 100f).coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp))
+                                    )
+                                }
                             }
                         }
                     }
-                } else if (state.activeEngine == TtsEngineMode.GEMINI_ONLINE || state.engineMode == TtsEngineMode.GEMINI_ONLINE) {
-                    Text("گویندهٔ طبیعی فارسی (آنلاین)", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        GeminiVoiceOption.entries.forEach { voice ->
-                            FilterChip(
-                                selected = state.geminiVoice == voice,
-                                onClick = { onGeminiVoiceSelected(voice) },
-                                label = { Text(voice.labelFa) }
+                    TtsEngineMode.EDGE_ONLINE -> {
+                        Text("گویندهٔ آنلاین رایگان فارسی", style = MaterialTheme.typography.labelLarge)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            EdgeVoiceOption.entries.forEach { voice ->
+                                FilterChip(
+                                    selected = state.edgeVoice == voice,
+                                    onClick = { onEdgeVoiceSelected(voice) },
+                                    label = { Text(voice.labelFa) }
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "موتور عصبی آنلاین رایگان و نامحدود (بدون نیاز به فیلترشکن و بدون سقف استفاده). هر جمله پس از نخستین پخش روی گوشی ذخیره می‌شود تا دفعات بعد آفلاین پخش شود.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                             )
                         }
                     }
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "دارای سقف استفادهٔ محدود روزانه؛ برای نخستین پخش هر جمله اینترنت و فیلترشکن مناسب سرویس‌های گوگل لازم است. برای خوانش نامحدود و رایگان، «آفلاین رایگان» را انتخاب کنید.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                        )
-                    }
-                } else {
-                    Text("لحن و زیر و بمی صدا", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        TtsTonePreset.entries.forEach { preset ->
-                            FilterChip(
-                                selected = state.tonePreset == preset,
-                                onClick = { onToneChanged(preset) },
-                                label = { Text(preset.labelFa) }
+                    TtsEngineMode.GEMINI_ONLINE -> {
+                        Text("گویندهٔ جمنای (آنلاین)", style = MaterialTheme.typography.labelLarge)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            GeminiVoiceOption.entries.forEach { voice ->
+                                FilterChip(
+                                    selected = state.geminiVoice == voice,
+                                    onClick = { onGeminiVoiceSelected(voice) },
+                                    label = { Text(voice.labelFa) }
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "دارای سقف استفادهٔ روزانه؛ برای نخستین پخش هر جمله اینترنت و فیلترشکن مناسب سرویس‌های گوگل لازم است. برای استفادهٔ رایگان و بدون فیلترشکن، «آنلاین رایگان» یا «آفلاین رایگان» را انتخاب کنید.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                             )
                         }
                     }
@@ -596,56 +606,6 @@ fun AudioReaderPlayerBar(
                             label = { Text(rememberSpeedLabel(rate)) }
                         )
                     }
-                }
-
-                if (state.availableVoices.isNotEmpty()) {
-                    HorizontalDivider()
-                    Text("صداهای فارسی یافت‌شده روی دستگاه", style = MaterialTheme.typography.labelLarge)
-                    state.availableVoices.forEach { v ->
-                        val selected = state.activeEngine == TtsEngineMode.DEVICE_TTS && v.name == state.selectedVoiceName
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .clickable { onVoiceSelected(v.name) }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = v.displayLabelFa,
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                                    ),
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                )
-                                if (selected) {
-                                    Text(
-                                        text = "انتخاب‌شده",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                TextButton(
-                    onClick = onOpenDeviceTtsSettings,
-                    modifier = Modifier.align(Alignment.End)
-                ) {
-                    Icon(Icons.Outlined.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("تنظیمات صدای دستگاه")
                 }
             }
         }

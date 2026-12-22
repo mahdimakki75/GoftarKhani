@@ -1593,14 +1593,9 @@ fun ReaderScreen(
                         ttsManager.setSpeedRate(rate)
                         onTtsSpeedChanged(rate)
                     },
-                    onToneChanged = { preset ->
-                        ttsManager.setTonePreset(preset)
-                        onTtsToneChanged(preset.key)
-                    },
                     onEngineModeSelected = { mode -> ttsManager.setEngineMode(mode) },
+                    onEdgeVoiceSelected = { voice -> ttsManager.setEdgeVoice(voice) },
                     onGeminiVoiceSelected = { voice -> ttsManager.setGeminiVoice(voice) },
-                    onVoiceSelected = { name -> ttsManager.selectVoice(name) },
-                    onOpenDeviceTtsSettings = { PersianTtsPlayerManager.launchInstallPersianVoice(context) },
                     onDownloadOfflinePack = { ttsManager.triggerOfflinePackDownload(autoPlayAfter = false) },
                     onClose = {
                         ttsManager.stop()

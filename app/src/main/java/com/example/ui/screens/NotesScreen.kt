@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,15 +27,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FormatUnderlined
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.BookmarkRemove
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +47,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +78,19 @@ import com.example.ui.components.LtrJalaliDateText
 import com.example.ui.theme.LocalGlassTokens
 import com.example.ui.theme.highlightFillColor
 import com.example.ui.theme.highlightSwatchColor
+
+private data class MessageAnnotationsGroup(
+    val messageId: Long,
+    val messageTitle: String,
+    val messageDateFormatted: String,
+    val items: List<AnnotationWithMessage>,
+    val latestUpdatedAt: Long,
+    val hasPinned: Boolean,
+    val needsReviewCount: Int,
+    val notesCount: Int,
+    val highlightsCount: Int,
+    val underlinesCount: Int
+)
 
 @Composable
 fun NotesScreen(
@@ -144,6 +167,35 @@ fun NotesScreen(
         }
     }
 
+    val groupedByMessage = remember(filteredAnnotations) {
+        filteredAnnotations
+            .groupBy { it.messageId }
+            .map { (msgId, rawItems) ->
+                val sortedItems = rawItems.sortedWith(
+                    compareByDescending<AnnotationWithMessage> { it.isPinned }
+                        .thenBy { it.startOffset }
+                        .thenByDescending { it.updatedAt }
+                )
+                val first = sortedItems.first()
+                MessageAnnotationsGroup(
+                    messageId = msgId,
+                    messageTitle = first.messageTitle,
+                    messageDateFormatted = first.messageDateFormatted,
+                    items = sortedItems,
+                    latestUpdatedAt = sortedItems.maxOfOrNull { it.updatedAt } ?: 0L,
+                    hasPinned = sortedItems.any { it.isPinned },
+                    needsReviewCount = sortedItems.count { it.anchorStatus == AnchorStatus.NEEDS_REVIEW.name },
+                    notesCount = sortedItems.count { !it.noteText.isNullOrBlank() || it.kind == AnnotationKind.NOTE.name },
+                    highlightsCount = sortedItems.count { it.noteText.isNullOrBlank() && it.kind == AnnotationKind.HIGHLIGHT.name },
+                    underlinesCount = sortedItems.count { it.noteText.isNullOrBlank() && it.kind == AnnotationKind.UNDERLINE.name }
+                )
+            }
+            .sortedWith(
+                compareByDescending<MessageAnnotationsGroup> { it.hasPinned }
+                    .thenByDescending { it.latestUpdatedAt }
+            )
+    }
+
     val filteredBookmarks = remember(
         bookmarkedMessages, contentFilter, query, yearFilter, seasonFilter, colorFilter, tagFilter, onlyNeedsReview
     ) {
@@ -163,8 +215,13 @@ fun NotesScreen(
         }
     }
 
+    // Collapsible state per source message (all collapsed by default for clean browsing; auto-expanded while searching)
+    val expandedMessageIds = remember { mutableStateMapOf<Long, Boolean>() }
+    var bookmarksExpanded by rememberSaveable { mutableStateOf(false) }
+
     val hasAnyItem = annotations.isNotEmpty() || bookmarkedMessages.isNotEmpty()
-    val isEmptyResult = filteredAnnotations.isEmpty() && filteredBookmarks.isEmpty()
+    val isEmptyResult = groupedByMessage.isEmpty() && filteredBookmarks.isEmpty()
+    val autoExpandOnSearch = query.trim().length >= 2
 
     Column(
         modifier = modifier
@@ -204,7 +261,7 @@ fun NotesScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Primary Content Type Filter Bar (Merged Bookmarks + Highlights + Underlines + Notes)
+        // Primary Content Type Filter Bar
         Row(
             modifier = Modifier
                 .widthIn(max = 680.dp)
@@ -309,16 +366,6 @@ fun NotesScreen(
                 description = stringResource(R.string.notes_empty_desc)
             )
         } else {
-            val notesSection = remember(filteredAnnotations) {
-                filteredAnnotations.filter { !it.noteText.isNullOrBlank() || it.kind == AnnotationKind.NOTE.name }
-            }
-            val highlightsSection = remember(filteredAnnotations) {
-                filteredAnnotations.filter { it.noteText.isNullOrBlank() && it.kind == AnnotationKind.HIGHLIGHT.name }
-            }
-            val underlinesSection = remember(filteredAnnotations) {
-                filteredAnnotations.filter { it.noteText.isNullOrBlank() && it.kind == AnnotationKind.UNDERLINE.name }
-            }
-
             LazyColumn(
                 modifier = Modifier.fillMaxSize().testTag("notes_list"),
                 contentPadding = PaddingValues(
@@ -330,16 +377,68 @@ fun NotesScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (contentFilter == NotesContentFilter.ALL) {
-                    if (filteredBookmarks.isNotEmpty()) {
-                        item(key = "bookmarks_header") {
-                            NotesSectionHeader(
-                                icon = Icons.Filled.Bookmark,
-                                title = "پیام‌های نشان‌شده",
-                                count = filteredBookmarks.size,
-                                tint = LocalGlassTokens.current.accentGold
-                            )
+                // Bookmarks section (collapsible when mixed with ALL, directly open on BOOKMARKS tab)
+                if (filteredBookmarks.isNotEmpty()) {
+                    if (contentFilter == NotesContentFilter.ALL) {
+                        item(key = "bookmarks_accordion") {
+                            val isBmOpen = bookmarksExpanded || autoExpandOnSearch
+                            Surface(
+                                modifier = Modifier
+                                    .widthIn(max = 680.dp)
+                                    .fillMaxWidth()
+                                    .testTag("notes_bookmarks_group"),
+                                shape = RoundedCornerShape(22.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, LocalGlassTokens.current.accentGold.copy(alpha = 0.45f))
+                            ) {
+                                Column {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { bookmarksExpanded = !bookmarksExpanded }
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Bookmark,
+                                            contentDescription = null,
+                                            tint = LocalGlassTokens.current.accentGold,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = "پیام‌های نشان‌شده (${PersianDigits.toPersian(filteredBookmarks.size)})",
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Icon(
+                                            imageVector = if (isBmOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                            contentDescription = if (isBmOpen) "بستن" else "باز کردن",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    AnimatedVisibility(visible = isBmOpen) {
+                                        Column(
+                                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            filteredBookmarks.forEach { msg ->
+                                                BookmarkedMessageMergedCard(
+                                                    message = msg,
+                                                    onOpen = { onOpenBookmarkedMessage(msg) },
+                                                    onRemoveBookmark = { onToggleBookmark(msg) },
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
+                    } else {
                         items(filteredBookmarks, key = { "bm_${it.id}" }) { msg ->
                             BookmarkedMessageMergedCard(
                                 message = msg,
@@ -349,91 +448,23 @@ fun NotesScreen(
                             )
                         }
                     }
+                }
 
-                    if (notesSection.isNotEmpty()) {
-                        item(key = "notes_section_header") {
-                            NotesSectionHeader(
-                                icon = Icons.Outlined.EditNote,
-                                title = "یادداشت‌ها",
-                                count = notesSection.size,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        items(notesSection, key = { "note_${it.id}" }) { item ->
-                            NotebookItemCard(
-                                item = item,
-                                onClick = { onJumpToAnnotation(item) },
-                                onTogglePin = { onTogglePin(item.id, !item.isPinned) },
-                                onShare = { onShareAnnotation(item) },
-                                onDelete = { onDeleteWithUndo(item.id) },
-                                modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth()
-                            )
-                        }
-                    }
-
-                    if (highlightsSection.isNotEmpty()) {
-                        item(key = "highlights_section_header") {
-                            NotesSectionHeader(
-                                icon = Icons.Outlined.Search,
-                                title = "هایلایت‌ها",
-                                count = highlightsSection.size,
-                                tint = highlightSwatchColor(HighlightColor.YELLOW),
-                                isColorDot = true
-                            )
-                        }
-                        items(highlightsSection, key = { "hl_${it.id}" }) { item ->
-                            NotebookItemCard(
-                                item = item,
-                                onClick = { onJumpToAnnotation(item) },
-                                onTogglePin = { onTogglePin(item.id, !item.isPinned) },
-                                onShare = { onShareAnnotation(item) },
-                                onDelete = { onDeleteWithUndo(item.id) },
-                                modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth()
-                            )
-                        }
-                    }
-
-                    if (underlinesSection.isNotEmpty()) {
-                        item(key = "underlines_section_header") {
-                            NotesSectionHeader(
-                                icon = Icons.Filled.FormatUnderlined,
-                                title = "زیرخط‌ها",
-                                count = underlinesSection.size,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        items(underlinesSection, key = { "ul_${it.id}" }) { item ->
-                            NotebookItemCard(
-                                item = item,
-                                onClick = { onJumpToAnnotation(item) },
-                                onTogglePin = { onTogglePin(item.id, !item.isPinned) },
-                                onShare = { onShareAnnotation(item) },
-                                onDelete = { onDeleteWithUndo(item.id) },
-                                modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth()
-                            )
-                        }
-                    }
-                } else {
-                    if (filteredBookmarks.isNotEmpty()) {
-                        items(filteredBookmarks, key = { "bm_${it.id}" }) { msg ->
-                            BookmarkedMessageMergedCard(
-                                message = msg,
-                                onOpen = { onOpenBookmarkedMessage(msg) },
-                                onRemoveBookmark = { onToggleBookmark(msg) },
-                                modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth()
-                            )
-                        }
-                    }
-                    items(filteredAnnotations, key = { "ann_${it.id}" }) { item ->
-                        NotebookItemCard(
-                            item = item,
-                            onClick = { onJumpToAnnotation(item) },
-                            onTogglePin = { onTogglePin(item.id, !item.isPinned) },
-                            onShare = { onShareAnnotation(item) },
-                            onDelete = { onDeleteWithUndo(item.id) },
-                            modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth()
-                        )
-                    }
+                // Annotations grouped by source message (collapsible accordion card per message!)
+                items(groupedByMessage, key = { "msg_group_${it.messageId}" }) { group ->
+                    val isExpanded = autoExpandOnSearch || (expandedMessageIds[group.messageId] == true)
+                    MessageAnnotationsAccordionCard(
+                        group = group,
+                        expanded = isExpanded,
+                        onToggleExpanded = {
+                            expandedMessageIds[group.messageId] = !isExpanded
+                        },
+                        onJumpToAnnotation = onJumpToAnnotation,
+                        onTogglePin = onTogglePin,
+                        onShareAnnotation = onShareAnnotation,
+                        onDeleteWithUndo = onDeleteWithUndo,
+                        modifier = Modifier.widthIn(max = 680.dp).fillMaxWidth()
+                    )
                 }
             }
         }
@@ -441,47 +472,147 @@ fun NotesScreen(
 }
 
 @Composable
-private fun NotesSectionHeader(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    count: Int,
-    tint: androidx.compose.ui.graphics.Color,
-    isColorDot: Boolean = false
+private fun MessageAnnotationsAccordionCard(
+    group: MessageAnnotationsGroup,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onJumpToAnnotation: (AnnotationWithMessage) -> Unit,
+    onTogglePin: (Long, Boolean) -> Unit,
+    onShareAnnotation: (AnnotationWithMessage) -> Unit,
+    onDeleteWithUndo: (Long) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = Modifier
-            .widthIn(max = 680.dp)
-            .fillMaxWidth()
-            .padding(top = 8.dp, start = 4.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        if (isColorDot) {
-            Box(
-                modifier = Modifier
-                    .size(12.dp)
-                    .clip(CircleShape)
-                    .background(tint)
-            )
-        } else {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(18.dp)
-            )
+    val tokens = LocalGlassTokens.current
+    val summaryParts = remember(group) {
+        buildList {
+            if (group.highlightsCount > 0) add("${PersianDigits.toPersian(group.highlightsCount)} هایلایت")
+            if (group.underlinesCount > 0) add("${PersianDigits.toPersian(group.underlinesCount)} زیرخط")
+            if (group.notesCount > 0) add("${PersianDigits.toPersian(group.notesCount)} یادداشت")
         }
-        Text(
-            text = "$title (${PersianDigits.toPersian(count)})",
-            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.primary
+    }
+
+    Surface(
+        modifier = modifier.testTag("notes_message_group_${group.messageId}"),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (group.needsReviewCount > 0) {
+                MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
+            } else if (expanded) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant
+            }
         )
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(1.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant)
-        )
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Collapsible Source Message Header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleExpanded)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("notes_message_group_header_${group.messageId}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Article,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = group.messageTitle,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 22.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (group.messageDateFormatted.isNotBlank()) {
+                            LtrJalaliDateText(
+                                dateText = group.messageDateFormatted,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (summaryParts.isNotEmpty()) {
+                            Text(
+                                text = summaryParts.joinToString(" • "),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (group.hasPinned) {
+                            Icon(
+                                imageVector = Icons.Filled.PushPin,
+                                contentDescription = null,
+                                tint = tokens.accentGold,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+                ) {
+                    Text(
+                        text = PersianDigits.toPersian(group.items.size),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+
+                Icon(
+                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = if (expanded) "جمع کردن حاشیه‌های پیام" else "نمایش حاشیه‌های پیام",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Expanded items belonging to this message
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                    group.items.forEach { item ->
+                        GroupedAnnotationItemCard(
+                            item = item,
+                            onClick = { onJumpToAnnotation(item) },
+                            onTogglePin = { onTogglePin(item.id, !item.isPinned) },
+                            onShare = { onShareAnnotation(item) },
+                            onDelete = { onDeleteWithUndo(item.id) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -495,24 +626,24 @@ private fun BookmarkedMessageMergedCard(
     val tokens = LocalGlassTokens.current
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onOpen)
             .testTag("bookmark_card_${message.id}"),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, tokens.accentGold.copy(alpha = 0.45f))
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        border = BorderStroke(1.dp, tokens.accentGold.copy(alpha = 0.4f))
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = Icons.Filled.Bookmark,
                 contentDescription = null,
                 tint = tokens.accentGold,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(19.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -522,7 +653,7 @@ private fun BookmarkedMessageMergedCard(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 if (message.dateFormatted.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
                     LtrJalaliDateText(
                         dateText = message.dateFormatted,
                         style = MaterialTheme.typography.labelSmall,
@@ -554,7 +685,7 @@ private fun BookmarkedMessageMergedCard(
 }
 
 @Composable
-private fun NotebookItemCard(
+private fun GroupedAnnotationItemCard(
     item: AnnotationWithMessage,
     onClick: () -> Unit,
     onTogglePin: () -> Unit,
@@ -565,75 +696,73 @@ private fun NotebookItemCard(
     val tokens = LocalGlassTokens.current
     val colorEnum = HighlightColor.fromKey(item.colorKey)
     val isUnderline = item.kind == AnnotationKind.UNDERLINE.name
+    val hasNote = !item.noteText.isNullOrBlank() || item.kind == AnnotationKind.NOTE.name
     val needsReview = item.anchorStatus == AnchorStatus.NEEDS_REVIEW.name
+
+    val kindLabel = when {
+        hasNote && item.selectedQuote.isNotBlank() && isUnderline -> "زیرخط و یادداشت"
+        hasNote && item.selectedQuote.isNotBlank() -> "هایلایت و یادداشت"
+        hasNote -> "یادداشت"
+        isUnderline -> "زیرخط"
+        else -> "هایلایت"
+    }
+
+    val accentColor = if (needsReview) {
+        MaterialTheme.colorScheme.error
+    } else if (colorEnum != HighlightColor.NONE) {
+        highlightSwatchColor(colorEnum)
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
 
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .testTag("note_card_${item.id}"),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (needsReview) {
-                MaterialTheme.colorScheme.error.copy(alpha = 0.55f)
-            } else if (colorEnum != HighlightColor.NONE) {
-                highlightSwatchColor(colorEnum).copy(alpha = 0.65f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant
-            }
-        )
+        shape = RoundedCornerShape(18.dp),
+        color = if (!isUnderline && colorEnum != HighlightColor.NONE) {
+            highlightFillColor(colorEnum, tokens.isDark).copy(alpha = if (tokens.isDark) 0.25f else 0.42f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+        },
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.4f))
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-            // 1. LARGE & COMPLETE highlighted/underlined quote FIRST (no truncation!)
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             if (item.selectedQuote.isNotBlank()) {
-                val bgTint = if (!isUnderline && colorEnum != HighlightColor.NONE) {
-                    highlightFillColor(colorEnum, tokens.isDark).copy(alpha = if (tokens.isDark) 0.35f else 0.55f)
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                }
-                val accentColor = if (colorEnum != HighlightColor.NONE) {
-                    highlightSwatchColor(colorEnum)
-                } else {
-                    MaterialTheme.colorScheme.primary
-                }
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = bgTint,
-                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "«${item.selectedQuote}»",
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontSize = 17.sp,
-                            lineHeight = 29.sp,
-                            fontWeight = FontWeight.Medium,
-                            textDecoration = if (isUnderline) TextDecoration.Underline else TextDecoration.None
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                    )
-                }
-            }
-
-            // 2. Full Note Text (if attached)
-            if (!item.noteText.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = item.noteText,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 15.sp,
-                        lineHeight = 25.sp
+                    text = "«${item.selectedQuote}»",
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 16.sp,
+                        lineHeight = 27.sp,
+                        fontWeight = FontWeight.Medium,
+                        textDecoration = if (isUnderline) TextDecoration.Underline else TextDecoration.None
                     ),
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
 
-            // 3. Tags (if present)
+            if (!item.noteText.isNullOrBlank()) {
+                if (item.selectedQuote.isNotBlank()) Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = item.noteText,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 14.5.sp,
+                            lineHeight = 24.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
             if (item.tagsCsv.isNotBlank()) {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -651,66 +780,55 @@ private fun NotebookItemCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // 4. SMALL Message Title & Jalali Date footer + Pin & Delete buttons
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (isUnderline) {
-                            Icon(
-                                imageVector = Icons.Filled.FormatUnderlined,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        } else if (colorEnum != HighlightColor.NONE) {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(highlightSwatchColor(colorEnum))
-                            )
-                        }
-                        Text(
-                            text = item.messageTitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (isUnderline) {
+                        Icon(
+                            imageVector = Icons.Filled.FormatUnderlined,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    } else if (hasNote && item.selectedQuote.isBlank()) {
+                        Icon(
+                            imageVector = Icons.Outlined.EditNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    } else if (colorEnum != HighlightColor.NONE) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(highlightSwatchColor(colorEnum))
                         )
                     }
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        if (item.messageDateFormatted.isNotBlank()) {
-                            LtrJalaliDateText(
-                                dateText = item.messageDateFormatted,
+                    Text(
+                        text = kindLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (needsReview) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.note_needs_review_badge),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                             )
-                        }
-                        if (needsReview) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.note_needs_review_badge),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                                )
-                            }
                         }
                     }
                 }
