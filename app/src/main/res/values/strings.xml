@@ -211,6 +211,8 @@
     <string name="settings_source_url">https://rahbar.ir/messages</string>
     <string name="settings_eitaa_label">کانال گفتارخوانی در ایتا</string>
     <string name="settings_eitaa_url">https://eitaa.com/goftarkhani</string>
+    <string name="settings_imam_hadi_eitaa_label">کانال مجموعه امام هادی علیه‌السلام</string>
+    <string name="settings_imam_hadi_eitaa_url">https://eitaa.com/ImamHadiZn</string>
     <string name="settings_version">نسخهٔ %1$s</string>
     <string name="settings_creator_label">سازنده</string>
 </resources>

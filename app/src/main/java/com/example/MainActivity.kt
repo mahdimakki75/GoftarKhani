@@ -162,7 +162,7 @@ private fun GoftarkhaniRoot(viewModel: MainViewModel) {
     val activeUid = currentUser?.uid
     key(activeUid) {
         val annotationsMutationSignature = remember(allAnnotations) {
-            allAnnotations.map { Triple(it.id, it.updatedAt, it.isPinned) }
+            allAnnotations.map { "${it.id}:${it.updatedAt}:${it.isPinned}:${it.colorKey}:${it.kind}:${it.noteText.hashCode()}" }
         }
         val messagesMutationSignature = remember(allMessages) {
             allMessages.filter {
@@ -172,17 +172,32 @@ private fun GoftarkhaniRoot(viewModel: MainViewModel) {
             }
         }
         val aiArchiveSignature = remember(savedAiArchive) {
-            savedAiArchive.map { it.id to it.createdAt }
+            savedAiArchive.map { "${it.id}:${it.createdAt}" }
         }
-        LaunchedEffect(
-            activeUid,
-            settings.autoCloudBackupEnabled,
+        val combinedSignature = remember(
             annotationsMutationSignature,
             messagesMutationSignature,
             aiArchiveSignature,
             settings.settingsUpdatedAtMs
         ) {
-            if (activeUid != null && settings.autoCloudBackupEnabled) {
+            listOf(
+                annotationsMutationSignature.joinToString("|"),
+                messagesMutationSignature.joinToString("|"),
+                aiArchiveSignature.joinToString("|"),
+                settings.settingsUpdatedAtMs.toString()
+            ).joinToString("#")
+        }
+        var lastSeenSignature by remember(activeUid) { mutableStateOf<String?>(null) }
+
+        LaunchedEffect(activeUid, settings.autoCloudBackupEnabled, combinedSignature) {
+            if (activeUid == null || !settings.autoCloudBackupEnabled) {
+                lastSeenSignature = null
+                return@LaunchedEffect
+            }
+            val previous = lastSeenSignature
+            lastSeenSignature = combinedSignature
+            // Skip initial snapshot right after launch/sign-in; only push when user actually modifies data!
+            if (previous != null && previous != combinedSignature) {
                 viewModel.scheduleAutoCloudBackup(activeUid)
             }
         }

@@ -72,6 +72,7 @@ class SettingsDataStore(context: Context) {
         val SETTINGS_UPDATED_AT = longPreferencesKey("settings_updated_at_ms")
         val DELETED_AI_ARCHIVE_IDS = stringSetPreferencesKey("deleted_ai_archive_ids")
         val SYNCED_MESSAGE_SOURCE_KEYS = stringSetPreferencesKey("synced_message_source_keys")
+        val PENDING_CLOUD_BACKUP = booleanPreferencesKey("pending_cloud_backup")
     }
 
     val settings: Flow<ReaderSettings> = dataStore.data.map { prefs ->
@@ -107,6 +108,13 @@ class SettingsDataStore(context: Context) {
 
     suspend fun getSyncedMessageSourceKeys(): Set<String> =
         dataStore.data.first()[Keys.SYNCED_MESSAGE_SOURCE_KEYS] ?: emptySet()
+
+    suspend fun hasPendingCloudBackup(): Boolean =
+        dataStore.data.first()[Keys.PENDING_CLOUD_BACKUP] ?: false
+
+    suspend fun setPendingCloudBackup(pending: Boolean) {
+        dataStore.edit { it[Keys.PENDING_CLOUD_BACKUP] = pending }
+    }
 
     suspend fun addSyncedMessageSourceKeys(keys: Collection<String>) {
         if (keys.isEmpty()) return

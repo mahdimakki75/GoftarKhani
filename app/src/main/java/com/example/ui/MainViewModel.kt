@@ -18,6 +18,7 @@ import com.example.data.ai.MessageChatTurn
 import com.example.data.ai.verifyAiPin
 import com.example.data.backup.BackupImportReport
 import com.example.data.cloud.CloudBackupRepository
+import com.example.data.cloud.CloudBackupWorker
 import com.example.data.cloud.CloudPreferencesRecord
 import com.example.data.sync.ArchiveRepository
 import java.util.UUID
@@ -322,7 +323,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _cloudBackupState = MutableStateFlow(CloudBackupUiState())
     val cloudBackupState: StateFlow<CloudBackupUiState> = _cloudBackupState.asStateFlow()
 
-    private val cloudMutex = Mutex()
+    private val cloudMutex = container.cloudBackupMutex
     private var debouncedAutoBackupJob: Job? = null
 
     // One-shot snackbar events
@@ -350,6 +351,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onAppForeground() {
         syncCoordinator.triggerSyncAsync(userInitiated = false)
+        val uid = Firebase.auth.currentUser?.uid
+        if (uid != null && settings.value.autoCloudBackupEnabled) {
+            viewModelScope.launch(Dispatchers.IO) {
+                if (settingsStore.hasPendingCloudBackup()) {
+                    if (container.connectivityObserver.isCurrentlyConnected()) {
+                        container.performCloudBackupPush(uid)
+                    } else {
+                        CloudBackupWorker.schedule(getApplication())
+                    }
+                }
+            }
+        }
     }
 
     fun triggerManualSync() {
@@ -1002,13 +1015,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         aiJob?.cancel()
         aiJob = viewModelScope.launch {
             _aiState.value = AiAnswerUiState.Loading
+            val model = selectedAiModel.value
+            val level = model.coerceLevel(selectedAiLevel.value)
             val grounded = withContext(Dispatchers.IO) {
                 val msgs = repository.getAllMessages()
                 val revisions = repository.getRevisionMapForAllSaved()
-                aiRepository.buildGroundedContext(question, msgs, revisions)
+                aiRepository.buildGroundedContext(
+                    question = question,
+                    messages = msgs,
+                    revisionsByMessageId = revisions,
+                    modelOption = model,
+                    requestedLevel = level
+                )
             }
-            val model = selectedAiModel.value
-            val level = model.coerceLevel(selectedAiLevel.value)
             val result = aiRepository.askQuestionStream(
                 question = question,
                 modelOption = model,
@@ -1147,9 +1166,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (Firebase.auth.currentUser?.uid != userId) return
         debouncedAutoBackupJob?.cancel()
         debouncedAutoBackupJob = viewModelScope.launch {
-            delay(3_500L)
+            // Persist pending flag immediately so edits are never lost if offline or app closes
+            settingsStore.setPendingCloudBackup(true)
+            if (!container.connectivityObserver.isCurrentlyConnected()) {
+                CloudBackupWorker.schedule(getApplication())
+                _cloudBackupState.value = _cloudBackupState.value.copy(
+                    isSyncing = false,
+                    lastStatusMessageFa = "تغییرات ذخیره شد؛ به‌محض اتصال اینترنت به‌صورت خودکار روی گوگل بکاپ گرفته می‌شود.",
+                    lastErrorFa = null
+                )
+                return@launch
+            }
+            // Short debounce so rapid consecutive edits batch cleanly into one fast background upload
+            delay(1_000L)
             if (Firebase.auth.currentUser?.uid == userId && settings.value.autoCloudBackupEnabled) {
-                backupNowToCloud(userId, silent = true)
+                if (container.connectivityObserver.isCurrentlyConnected()) {
+                    backupNowToCloud(userId, silent = true)
+                } else {
+                    CloudBackupWorker.schedule(getApplication())
+                }
             }
         }
     }
@@ -1189,55 +1224,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun pushCloudBackupInternal(userId: String, silent: Boolean): Boolean {
+        if (!container.connectivityObserver.isCurrentlyConnected()) {
+            settingsStore.setPendingCloudBackup(true)
+            CloudBackupWorker.schedule(getApplication())
+            val offlineMsg = "اینترنت در دسترس نیست؛ به‌محض اتصال، بکاپ خودکار روی گوگل انجام می‌شود."
+            _cloudBackupState.value = _cloudBackupState.value.copy(
+                isSyncing = false,
+                lastStatusMessageFa = offlineMsg,
+                lastErrorFa = null
+            )
+            if (!silent) _toastMessage.emit(offlineMsg)
+            return false
+        }
         _cloudBackupState.value = _cloudBackupState.value.copy(
             isSyncing = true,
             lastErrorFa = null
         )
-        val (annotations, messages, savedAiQa) = withContext(Dispatchers.IO) {
-            Triple(
-                repository.getAllAnnotationsIncludingDeleted(),
-                repository.getAllMessages(),
-                repository.getAllSavedAiQa()
-            )
-        }
-        val deletedAiIds = settingsStore.getDeletedAiArchiveIds()
-        val previouslySyncedKeys = settingsStore.getSyncedMessageSourceKeys()
-        val currentSettings = settings.value
-        val prefRecord = if (currentSettings.settingsUpdatedAtMs > 0L) {
-            CloudPreferencesRecord(
-                themeMode = currentSettings.themeMode.key,
-                fontSizeSp = currentSettings.fontSizeSp,
-                uiFontScale = currentSettings.uiFontScale,
-                lineHeightMultiplier = currentSettings.lineHeightMultiplier,
-                horizontalMarginDp = currentSettings.horizontalMarginDp,
-                reduceTransparency = currentSettings.reduceTransparency,
-                reduceMotion = currentSettings.reduceMotion,
-                ttsSpeedRate = currentSettings.ttsSpeedRate,
-                ttsTonePreset = currentSettings.ttsTonePreset,
-                aiModelId = currentSettings.aiModelId,
-                aiThinkingLevel = currentSettings.aiThinkingLevel,
-                clientUpdatedAtMs = currentSettings.settingsUpdatedAtMs
-            )
-        } else {
-            null
-        }
-        val messagesById = messages.associateBy { it.id }
-        val res = cloudBackupRepository.pushBackup(
-            userId = userId,
-            annotations = annotations,
-            messagesById = messagesById,
-            allMessages = messages,
-            savedAiQa = savedAiQa,
-            deletedAiArchiveIds = deletedAiIds,
-            previouslySyncedSourceKeys = previouslySyncedKeys,
-            preferences = prefRecord,
-            autoBackupEnabled = currentSettings.autoCloudBackupEnabled
-        )
+        val res = container.pushCloudBackupSnapshot(userId)
         return res.fold(
             onSuccess = { summary ->
-                if (summary.syncedSourceKeys.isNotEmpty()) {
-                    settingsStore.addSyncedMessageSourceKeys(summary.syncedSourceKeys)
-                }
                 val hasChanges = summary.uploadedAnnotations > 0 ||
                     summary.uploadedMessageStates > 0 ||
                     summary.uploadedAiArchive > 0 ||
@@ -1257,10 +1262,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 true
             },
             onFailure = { err ->
-                val msg = "خطا در پشتیبان‌گیری ابری: ${err.localizedMessage ?: "اتصال برقرار نشد"}"
+                val msg = "بکاپ ابری در صف انتظار قرار گرفت و پس از برقراری اتصال انجام می‌شود (${err.localizedMessage ?: "عدم دسترسی موقت"})."
                 _cloudBackupState.value = _cloudBackupState.value.copy(
                     isSyncing = false,
-                    lastErrorFa = msg
+                    lastStatusMessageFa = msg,
+                    lastErrorFa = if (silent) null else msg
                 )
                 if (!silent) _toastMessage.emit(msg)
                 false

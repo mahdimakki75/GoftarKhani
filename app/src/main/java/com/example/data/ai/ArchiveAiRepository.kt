@@ -21,10 +21,23 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 
 private const val TAG = "ArchiveAiRepo"
-private const val PRIMARY_TIMEOUT_MS = 25_000L
-private const val FALLBACK_TIMEOUT_MS = 35_000L
-private const val MAX_CONTEXT_CHARS = 18_000
-private const val MAX_PASSAGE_CHARS = 1_800
+private const val PRIMARY_TIMEOUT_MS = 28_000L
+private const val FALLBACK_TIMEOUT_MS = 38_000L
+private const val DEFAULT_MAX_CONTEXT_CHARS = 18_000
+private const val DEFAULT_MAX_PASSAGE_CHARS = 1_800
+
+/**
+ * Controls retrieval depth, timeout, and requested verbatim quote coverage
+ * according to the selected AI model and thinking level.
+ */
+data class AiQuoteRetrievalProfile(
+    val maxContextChars: Int,
+    val maxPassageChars: Int,
+    val maxMessages: Int,
+    val timeoutMs: Long,
+    val quotesPerSectionHintFa: String,
+    val depthGuidanceFa: String
+)
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
 private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -93,6 +106,72 @@ enum class AiModelOption(
 
     fun coerceLevel(level: AiAccuracyLevel): AiAccuracyLevel =
         if (level in supportedLevels) level else defaultLevel
+
+    fun quoteProfile(level: AiAccuracyLevel): AiQuoteRetrievalProfile {
+        val safe = coerceLevel(level)
+        val modelBonus = when (this) {
+            FLASH_LITE -> 0
+            FLASH_38 -> 1
+            HYDROGEN -> 2
+        }
+        val levelScore = when (safe) {
+            AiAccuracyLevel.MINIMAL -> 0
+            AiAccuracyLevel.LOW -> 1
+            AiAccuracyLevel.MEDIUM -> 2
+            AiAccuracyLevel.HIGH -> 3
+        }
+        val tier = (levelScore + modelBonus).coerceIn(0, 5)
+        return when (tier) {
+            0 -> AiQuoteRetrievalProfile(
+                maxContextChars = 12_000,
+                maxPassageChars = 1_400,
+                maxMessages = 8,
+                timeoutMs = 25_000L,
+                quotesPerSectionHintFa = "۲ تا ۳ نقل‌قول کوتاه و مهم",
+                depthGuidanceFa = "فقط کلیدی‌ترین و مستقیم‌ترین جملات مرتبط را کوتاه و سریع فهرست کن."
+            )
+            1 -> AiQuoteRetrievalProfile(
+                maxContextChars = 18_000,
+                maxPassageChars = 1_900,
+                maxMessages = 11,
+                timeoutMs = 30_000L,
+                quotesPerSectionHintFa = "۳ تا ۵ نقل‌قول مستقیم",
+                depthGuidanceFa = "مهم‌ترین جملات صریح و مرتبط را همراه با منبع، جای بیان و تاریخ بیاور."
+            )
+            2 -> AiQuoteRetrievalProfile(
+                maxContextChars = 25_000,
+                maxPassageChars = 2_400,
+                maxMessages = 14,
+                timeoutMs = 36_000L,
+                quotesPerSectionHintFa = "۵ تا ۷ نقل‌قول مستقیم",
+                depthGuidanceFa = "تمام جملات برجسته و نزدیک به موضوع را به‌صورت دقیق و تفکیک‌شده فهرست کن."
+            )
+            3 -> AiQuoteRetrievalProfile(
+                maxContextChars = 32_000,
+                maxPassageChars = 2_900,
+                maxMessages = 17,
+                timeoutMs = 42_000L,
+                quotesPerSectionHintFa = "۷ تا ۹ نقل‌قول مستقیم و کامل",
+                depthGuidanceFa = "جملات دقیق‌تر و کامل‌تر همراه با زمینهٔ کوتاه، منبع، مناسبت/جای بیان و تاریخ را استخراج کن."
+            )
+            4 -> AiQuoteRetrievalProfile(
+                maxContextChars = 38_000,
+                maxPassageChars = 3_400,
+                maxMessages = 20,
+                timeoutMs = 48_000L,
+                quotesPerSectionHintFa = "۸ تا ۱۲ نقل‌قول مستقیم و تفصیلی",
+                depthGuidanceFa = "بررسی عمیق و گسترده انجام بده؛ هر جملهٔ مستقیم، تذکر، یا تعبیر کلیدی مرتبط را جداگانه با مشخصات منبع فهرست کن."
+            )
+            else -> AiQuoteRetrievalProfile(
+                maxContextChars = 44_000,
+                maxPassageChars = 4_000,
+                maxMessages = 24,
+                timeoutMs = 55_000L,
+                quotesPerSectionHintFa = "حداکثر نقل‌قول‌های مستند (۱۰ تا ۱۵ مورد یا بیشتر در صورت وجود)",
+                depthGuidanceFa = "کامل‌ترین و جامع‌ترین جست‌وجوی ممکن را انجام بده و تک‌تک جملات و بیانات مستقیم مرتبط را با حداکثر جزئیات منبع، جای بیان و تاریخ فهرست کن."
+            )
+        }
+    }
 
     companion object {
         fun fromId(id: String?): AiModelOption =
@@ -208,34 +287,58 @@ class ArchiveAiRepository {
         )
     }
 
-    private fun buildModel(modelId: String, thinkingLevel: ThinkingLevel): GenerativeModel {
+    private fun buildModel(
+        modelId: String,
+        thinkingLevel: ThinkingLevel,
+        profile: AiQuoteRetrievalProfile = AiModelOption.FLASH_LITE.quoteProfile(AiAccuracyLevel.MINIMAL)
+    ): GenerativeModel {
         val systemText = """
-            شما دستیار پژوهشی کتابخانهٔ «گفتارخوانی» هستید.
+            شما پژوهشگر دقیق و امین کتابخانهٔ «گفتارخوانی» هستید.
+            وظیفهٔ اصلی شما **جمع‌بندی یا توضیح کلی نیست**؛ بلکه باید **تک‌تک جملات، تعبیرات و بیانات واقعی مرتبط با پرسش کاربر** را پیدا کرده و به‌صورت فهرست نقل‌قول‌های مستقیم ارائه دهی.
+
+            قواعد الزامی قالب‌بندی:
             باید هر پاسخ را دقیقاً در ۳ سرفصل مستقل و با همین عنوان‌های دقیق ارائه دهی:
 
             ### ۱. بر اساس بیانات امام سید مجتبی خامنه ای
-            - در این بخش فقط و فقط بر اساس متن‌های داده‌شده در بخش «منابع آرشیو» (پیام‌های ذخیره‌شده روی دستگاه از rahbar.ir/messages) پاسخ بده.
-            - مطلقاً از دانش عمومی خارج از این متن‌ها در این بخش استفاده نکن.
-            - اگر پاسخ در منابع آرشیو نیست یا هیچ منبعی ارسال نشده است، دقیقاً بنویس: «در پیام‌های ذخیره‌شده روی دستگاه موردی دربارهٔ این پرسش یافت نشد.»
-            - در انتهای هر نکته، عنوان و تاریخ شمسی پیام مرتبط را داخل پرانتز بیاور؛ مثلاً: (پیام: ... — ۱۴۰۵/۰۹/۲۸).
+            - در این بخش فقط و فقط از متن‌های داده‌شده در بخش «منابع آرشیو» (پیام‌های ذخیره‌شده روی دستگاه از rahbar.ir/messages) نقل‌قول کن.
+            - مطلقاً از دانش عمومی خارج از این متن‌ها استفاده نکن و مطلقاً خلاصه‌سازی نکن.
+            - تک‌تک جملات یا عبارات مرتبط را **عیناً از متن** داخل گیومه («...») و به‌صورت فهرست شماره‌دار بیاور.
+            - برای هر مورد، دقیقاً در زیر آن این مشخصات را بنویس:
+              - منبع: عنوان پیام (و اگر نشانی/شناسه دارد ذکر شود)
+              - جای بیان / مناسبت: از روتیتر یا متن/مقدمه اگر مشخص است؛ وگرنه بنویس «نامشخص»
+              - تاریخ: تاریخ شمسی پیام
+            - اگر هیچ جملهٔ مرتبطی در منابع آرشیو نیست یا هیچ منبعی ارسال نشده است، دقیقاً بنویس: «در پیام‌های ذخیره‌شده روی دستگاه جمله‌ای دربارهٔ این پرسش یافت نشد.»
 
             ### ۲. بر اساس بیانات امام شهید
-            - در این بخش محورها و آموزه‌های شناخته‌شده و مستند امام شهید سید علی خامنه‌ای دربارهٔ پرسش کاربر را به‌صورت روشن و موجز بیان کن.
-            - این بخش را واضح از پیام‌های ذخیره‌شدهٔ دستگاه متمایز نگه دار.
-            - مطلقاً تاریخ، شماره صفحه یا نقل‌قول دقیق ساختگی تولید نکن؛ اگر تاریخ دقیق را مطمئن نیستی، تنها محور و مفهوم سخن را به‌صورت دقیق و محترمانه توضیح بده.
+            - در این بخش به‌جای جمع‌بندی یا انشای کلی، **بیانات و جملات معروف، مستقیم و مرتبط حضرت امام شهید سید علی خامنه‌ای** را به‌صورت فهرست شماره‌دار نقل کن.
+            - هر مورد را با قالب زیر بنویس:
+              ۱. «متن بیان یا جملهٔ مستقیم (یا نزدیک‌ترین عبارت دقیق مستند)»
+              - منبع: نام مجموعه یا نوع سخن (مثلاً خطبه‌های نماز جمعه / دیدار عمومی / پیام — یا «نامشخص» اگر مطمئن نیستی)
+              - جای بیان / مناسبت: نام دیدار، مناسبت یا مکان سخنرانی (اگر دقیق می‌دانی؛ وگرنه «نامشخص»)
+              - تاریخ: تاریخ دقیق یا سال شمسی (اگر مطمئن نیستی بنویس «نامشخص»)
+            - مطلقاً تاریخ، صفحه، مکان یا نقل‌قول جعلی تولید نکن؛ اگر دربارهٔ عین واژه‌به‌واژهٔ یک بیان اطمینان کامل نداری، صریحاً قید کن «(مضمون نزدیک به بیان)» و تنها مواردی را بیاور که به صحت آن‌ها اطمینان داری.
 
             ### ۳. بر اساس بیانات امام خمینی
-            - در این بخش محورها و آموزه‌های شناخته‌شده و مستند حضرت امام خمینی (رحمه‌الله) دربارهٔ پرسش کاربر را به‌صورت روشن و موجز بیان کن.
-            - مطلقاً تاریخ، شماره جلد یا صفحهٔ ساختگی تولید نکن؛ اگر به مرجع دقیق اطمینان نداری، صرفاً اندیشه و مضمون شناخته‌شده را بیان کن.
+            - در این بخش نیز به‌جای جمع‌بندی کلی، **بیانات، جملات و تعبیرات مستند حضرت امام خمینی (رحمه‌الله)** را به‌صورت فهرست شماره‌دار نقل کن.
+            - برای هر مورد بنویس:
+              ۱. «متن بیان یا جملهٔ مستقیم»
+              - منبع: نام اثر یا صحیفه امام / جلد (فقط اگر مطمئن هستی؛ وگرنه «نامشخص»)
+              - جای بیان / مناسبت: سخنرانی، پیام، دیدار یا نامه (یا «نامشخص»)
+              - تاریخ: تاریخ دقیق یا سال (فقط اگر مطمئن هستی؛ وگرنه «نامشخص»)
+            - مطلقاً شماره جلد، صفحه یا تاریخ ساختگی تولید نکن.
 
-            پاسخ‌ها را به فارسی روان، باوقار، دقیق و منظم بنویس.
+            سطح کامل‌بودن مورد انتظار برای این پاسخ:
+            - تعداد هدف در هر بخش: ${profile.quotesPerSectionHintFa} (اگر منابع واقعی کمتر بود، فقط موارد معتبر را بیاور و چیزی نساز).
+            - راهنمای عمق: ${profile.depthGuidanceFa}
+
+            هیچ پاراگراف مقدمه‌چینی یا جمع‌بندی کلی ننویس؛ مستقیم وارد فهرست نقل‌قول‌ها در ۳ سرفصل فوق شو.
         """.trimIndent()
 
         return Firebase.ai.generativeModel(
             modelName = modelId,
             systemInstruction = content { text(systemText) },
             generationConfig = generationConfig {
-                temperature = 0.25f
+                temperature = 0.2f
                 thinkingConfig = thinkingConfig {
                     this.thinkingLevel = thinkingLevel
                 }
@@ -244,13 +347,17 @@ class ArchiveAiRepository {
     }
 
     /**
-     * Selects the most relevant downloaded archive passages using normalized Persian keyword scoring.
+     * Selects the most relevant downloaded archive passages using normalized Persian keyword scoring,
+     * scaling the context budget and message count by the selected model and thinking level.
      */
     fun buildGroundedContext(
         question: String,
         messages: List<MessageEntity>,
-        revisionsByMessageId: Map<Long, MessageRevisionEntity>
+        revisionsByMessageId: Map<Long, MessageRevisionEntity>,
+        modelOption: AiModelOption = AiModelOption.FLASH_LITE,
+        requestedLevel: AiAccuracyLevel = AiAccuracyLevel.MINIMAL
     ): GroundedContextResult {
+        val profile = modelOption.quoteProfile(requestedLevel)
         val savedMessages = messages.filter {
             revisionsByMessageId[it.id]?.bodyText?.isNotBlank() == true
         }
@@ -287,9 +394,9 @@ class ArchiveAiRepository {
             scored.filter { it.third > 0 }
                 .sortedWith(compareByDescending<Triple<MessageEntity, MessageRevisionEntity, Int>> { it.third }
                     .thenByDescending { it.first.sortKey })
-                .take(10)
+                .take(profile.maxMessages)
         } else {
-            scored.sortedByDescending { it.first.sortKey }.take(8)
+            scored.sortedByDescending { it.first.sortKey }.take(profile.maxMessages.coerceAtMost(10))
         }
 
         val sb = StringBuilder()
@@ -298,16 +405,19 @@ class ArchiveAiRepository {
 
         for ((idx, item) in ranked.withIndex()) {
             val (msg, rev, _) = item
-            if (usedChars >= MAX_CONTEXT_CHARS) break
-            val excerpt = extractBestPassage(rev.bodyText, queryTokens, MAX_PASSAGE_CHARS)
+            if (usedChars >= profile.maxContextChars) break
+            val excerpt = extractBestPassage(rev.bodyText, queryTokens, profile.maxPassageChars)
             val block = buildString {
                 appendLine("### منبع ${idx + 1}")
                 appendLine("عنوان: ${msg.displayTitle}")
                 if (msg.dateFormatted.isNotBlank()) {
                     appendLine("تاریخ: ${msg.dateFormatted}")
                 }
+                if (msg.canonicalUrl.isNotBlank()) {
+                    appendLine("نشانی منبع: ${msg.canonicalUrl}")
+                }
                 if (!msg.preTitle.isNullOrBlank()) {
-                    appendLine("روتیتر: ${msg.preTitle}")
+                    appendLine("روتیتر / مناسبت: ${msg.preTitle}")
                 }
                 if (!msg.lead.isNullOrBlank()) {
                     appendLine("مقدمه: ${msg.lead}")
@@ -316,7 +426,7 @@ class ArchiveAiRepository {
                 appendLine(excerpt)
                 appendLine()
             }
-            if (usedChars + block.length > MAX_CONTEXT_CHARS && sources.isNotEmpty()) {
+            if (usedChars + block.length > profile.maxContextChars && sources.isNotEmpty()) {
                 break
             }
             sb.append(block)
@@ -348,7 +458,8 @@ class ArchiveAiRepository {
         onPartialUpdate: (text: String, modelLabel: String) -> Unit
     ): Result<Pair<String, Boolean>> {
         val safeLevel = modelOption.coerceLevel(requestedLevel)
-        val primaryModel = buildModel(modelOption.modelId, safeLevel.sdkLevel)
+        val profile = modelOption.quoteProfile(safeLevel)
+        val primaryModel = buildModel(modelOption.modelId, safeLevel.sdkLevel, profile)
         val prompt = buildString {
             appendLine("## منابع آرشیو (پیام‌های ذخیره‌شدهٔ امام سید مجتبی خامنه ای)")
             if (grounded.contextBlock.isNotBlank()) {
@@ -357,17 +468,18 @@ class ArchiveAiRepository {
                 appendLine("(هنوز متنی از پیام‌ها روی دستگاه ذخیره نشده است.)")
             }
             appendLine()
-            appendLine("## پرسش کاربر")
+            appendLine("## پرسش / موضوع مورد نظر کاربر")
             appendLine(question.trim())
             appendLine()
-            appendLine("پاسخ را حتماً در ۳ بخش با عنوان‌های دقیق خواسته‌شده بنویس.")
+            appendLine("تأکید بسیار مهم: جمع‌بندی و انشای کلی ننویس. فقط تک‌تک جملات و بیانات مرتبط را عیناً داخل گیومه («...») در ۳ بخش خواسته‌شده فهرست کن و برای هر نقل‌قول «منبع»، «جای بیان / مناسبت» و «تاریخ» را جداگانه بنویس (در صورت نامعلوم بودن هر مورد بنویس: نامشخص).")
+            appendLine("تعداد هدف در هر بخش با توجه به مدل و سطح تفکر فعلی (${modelOption.displayName} • ${safeLevel.labelFa}): ${profile.quotesPerSectionHintFa}.")
         }
 
         return try {
             val primaryText = streamWithTimeout(
                 model = primaryModel,
                 prompt = prompt,
-                timeoutMs = PRIMARY_TIMEOUT_MS,
+                timeoutMs = profile.timeoutMs,
                 modelLabel = "${modelOption.displayName} • ${safeLevel.labelFa}",
                 onPartialUpdate = onPartialUpdate
             )
@@ -378,7 +490,7 @@ class ArchiveAiRepository {
             }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
+            Log.w(TAG, "Primary model timed out after ${profile.timeoutMs}ms; falling back", e)
             runFallbackAttempt(prompt, onPartialUpdate)
         } catch (e: CancellationException) {
             throw e

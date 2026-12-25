@@ -934,7 +934,7 @@ private fun ThreeCategoryAnswerBody(answerText: String) {
         if (parsed.mojtabaSection.isNotBlank()) {
             CategorySectionCard(
                 title = "بر اساس بیانات امام سید مجتبی خامنه ای",
-                badge = "آرشیو پیام‌های ذخیره‌شده",
+                badge = "نقل‌قول مستقیم از آرشیو پیام‌ها",
                 body = parsed.mojtabaSection,
                 bgColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
                 borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.32f),
@@ -944,7 +944,7 @@ private fun ThreeCategoryAnswerBody(answerText: String) {
         if (parsed.shahidSection.isNotBlank()) {
             CategorySectionCard(
                 title = "بر اساس بیانات امام شهید",
-                badge = "بیانات و آموزه‌های شناخته‌شده",
+                badge = "فهرست بیانات و نقل‌قول‌ها با منبع",
                 body = parsed.shahidSection,
                 bgColor = tokens.accentGold.copy(alpha = 0.08f),
                 borderColor = tokens.accentGold.copy(alpha = 0.4f),
@@ -954,7 +954,7 @@ private fun ThreeCategoryAnswerBody(answerText: String) {
         if (parsed.khomeiniSection.isNotBlank()) {
             CategorySectionCard(
                 title = "بر اساس بیانات امام خمینی",
-                badge = "اندیشه و بیانات شناخته‌شده",
+                badge = "فهرست بیانات و نقل‌قول‌ها با منبع",
                 body = parsed.khomeiniSection,
                 bgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                 borderColor = MaterialTheme.colorScheme.outlineVariant,

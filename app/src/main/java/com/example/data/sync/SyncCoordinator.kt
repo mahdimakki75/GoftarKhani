@@ -69,6 +69,20 @@ class SyncCoordinator(
     private val _state = MutableStateFlow(SyncUiState())
     val state: StateFlow<SyncUiState> = _state.asStateFlow()
 
+    companion object {
+        const val AUTO_SYNC_INTERVAL_MS = 30L * 60L * 1000L
+
+        internal fun shouldRunAutoSync(
+            hasRunInitialAutoSync: Boolean,
+            lastAutoCheckAtMs: Long,
+            nowMs: Long,
+            intervalMs: Long = AUTO_SYNC_INTERVAL_MS
+        ): Boolean = !hasRunInitialAutoSync || (nowMs - lastAutoCheckAtMs >= intervalMs)
+    }
+
+    @Volatile
+    private var hasRunInitialAutoSync: Boolean = false
+
     @Volatile
     private var lastAutoTriggerAtMs: Long = 0L
 
@@ -78,9 +92,13 @@ class SyncCoordinator(
         userInitiated: Boolean = false
     ) {
         val now = System.currentTimeMillis()
-        // Coalesce rapid lifecycle/connectivity triggers without blocking explicit user requests
-        if (!userInitiated && !forceRecheckTexts && !retryFailed && now - lastAutoTriggerAtMs < 3_000L) {
-            return
+        // Automatic checks only run once on app launch, or if 30+ minutes have passed since the last check.
+        // Manual "Update" button always bypasses this throttle.
+        if (!userInitiated && !forceRecheckTexts && !retryFailed) {
+            if (!shouldRunAutoSync(hasRunInitialAutoSync, lastAutoTriggerAtMs, now)) {
+                return
+            }
+            hasRunInitialAutoSync = true
         }
         lastAutoTriggerAtMs = now
         coordinatorScope.launch {

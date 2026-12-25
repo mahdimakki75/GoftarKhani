@@ -31,6 +31,7 @@ import com.example.data.network.DetailParseResult
 import com.example.data.network.RahbarHtmlParser
 import com.example.data.prefs.AppThemeMode
 import com.example.data.prefs.ReaderSettings
+import com.example.data.sync.SyncCoordinator
 import com.example.ui.screens.expandRangeToParagraph
 import com.example.ui.screens.expandRangeToSentence
 import com.example.ui.theme.GoftarkhaniTypography
@@ -520,5 +521,25 @@ class CoreLogicAndParserTest {
         )
         assertFalse(edgeErr.contains("<html", ignoreCase = true))
         assertFalse(edgeErr.contains("فیلترشکن"))
+    }
+
+    @Test
+    fun `ai quote profile scales with model and level and auto sync throttles to 30 minutes`() {
+        val liteMinimal = AiModelOption.FLASH_LITE.quoteProfile(AiAccuracyLevel.MINIMAL)
+        val liteLow = AiModelOption.FLASH_LITE.quoteProfile(AiAccuracyLevel.LOW)
+        val flashMed = AiModelOption.FLASH_38.quoteProfile(AiAccuracyLevel.MEDIUM)
+        val hydroHigh = AiModelOption.HYDROGEN.quoteProfile(AiAccuracyLevel.HIGH)
+
+        assertTrue(liteMinimal.maxContextChars < liteLow.maxContextChars)
+        assertTrue(liteLow.maxContextChars < flashMed.maxContextChars)
+        assertTrue(flashMed.maxContextChars < hydroHigh.maxContextChars)
+        assertTrue(liteMinimal.maxMessages < hydroHigh.maxMessages)
+        assertTrue(liteMinimal.timeoutMs < hydroHigh.timeoutMs)
+
+        val t0 = 1_700_000_000_000L
+        assertTrue(SyncCoordinator.shouldRunAutoSync(hasRunInitialAutoSync = false, lastAutoCheckAtMs = 0L, nowMs = t0))
+        assertFalse(SyncCoordinator.shouldRunAutoSync(hasRunInitialAutoSync = true, lastAutoCheckAtMs = t0, nowMs = t0 + 60_000L))
+        assertFalse(SyncCoordinator.shouldRunAutoSync(hasRunInitialAutoSync = true, lastAutoCheckAtMs = t0, nowMs = t0 + SyncCoordinator.AUTO_SYNC_INTERVAL_MS - 1L))
+        assertTrue(SyncCoordinator.shouldRunAutoSync(hasRunInitialAutoSync = true, lastAutoCheckAtMs = t0, nowMs = t0 + SyncCoordinator.AUTO_SYNC_INTERVAL_MS))
     }
 }
