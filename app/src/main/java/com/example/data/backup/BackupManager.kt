@@ -41,7 +41,7 @@ class BackupManager(
 
         val messageRefs = JSONArray()
         for (msg in messages) {
-            if (msg.isBookmarked || msg.isRead || msg.lastReadAt != null || annotations.any { it.messageId == msg.id }) {
+            if (msg.isBookmarked || msg.isRead || !msg.customTitle.isNullOrBlank() || msg.lastReadAt != null || annotations.any { it.messageId == msg.id }) {
                 val obj = JSONObject()
                 obj.put("sourceKey", msg.sourceKey)
                 obj.put("canonicalUrl", msg.canonicalUrl)

@@ -766,7 +766,7 @@ class ArchiveRepository(
             messageId = messageId,
             customTitle = cleaned,
             searchTextNormalized = searchBlob,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = maxOf(System.currentTimeMillis(), msg.updatedAt + 1L)
         )
     }
 

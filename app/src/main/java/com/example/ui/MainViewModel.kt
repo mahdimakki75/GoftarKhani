@@ -495,6 +495,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updateMessageCustomTitle(messageId: Long, newTitle: String?) {
         viewModelScope.launch {
             repository.setCustomTitle(messageId, newTitle)
+            Firebase.auth.currentUser?.uid?.let { uid ->
+                scheduleAutoCloudBackup(uid)
+            }
             _toastMessage.emit(
                 if (newTitle.isNullOrBlank()) "عنوان اصلی بازیابی شد" else "عنوان پیام ویرایش شد"
             )

@@ -287,7 +287,7 @@ class CloudBackupRepository(
                 if (existing.exists()) {
                     val remoteRead = existing.getBoolean("read") ?: false
                     val remoteBookmarked = existing.getBoolean("bookmarked") ?: false
-                    val remoteCustomTitle = existing.getString("customTitle")
+                    val remoteCustomTitle = existing.getString("customTitle")?.trim()?.takeIf { it.isNotEmpty() }
                     val remoteProgress = (existing.getDouble("readingProgressFraction") ?: 0.0).toFloat()
                     val remoteUpdatedMs = existing.getLong("clientUpdatedAtMs") ?: 0L
                     val differs =
@@ -295,7 +295,10 @@ class CloudBackupRepository(
                             remoteBookmarked != msg.isBookmarked ||
                             remoteCustomTitle != safeCustomTitle ||
                             kotlin.math.abs(remoteProgress - msg.readingProgressFraction) > 0.01f
-                    if (differs && msg.updatedAt >= remoteUpdatedMs) {
+                    if (differs || msg.updatedAt > remoteUpdatedMs) {
+                        if (differs && msg.updatedAt < remoteUpdatedMs) {
+                            baseMap["clientUpdatedAtMs"] = remoteUpdatedMs + 1L
+                        }
                         if (safeCustomTitle == null && existing.contains("customTitle")) {
                             baseMap["customTitle"] = FieldValue.delete()
                         }
